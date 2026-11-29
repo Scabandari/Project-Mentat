@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy.engine import make_url
 
 BASE_URL = make_url(
-    os.environ.get("DATABASE_URL", "postgresql+asyncpg://mentat:mentat@localhost:5432/mentat")
+    os.environ.get("DATABASE_URL", "postgresql+asyncpg://mentat:mentat@localhost:5442/mentat")
 )
 _DB = BASE_URL.database or "mentat"
 TEST_DB = _DB if _DB.endswith("_test") else f"{_DB}_test"

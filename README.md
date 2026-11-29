@@ -18,11 +18,13 @@ make setup   # local deps (for IDE/lint), .env, pre-commit hooks
 make up      # db + api + web; migrations and seed run on api start
 ```
 
+Host ports default to **5442** (Postgres), **8474** (API) and **5474** (web) so Mentat runs alongside other projects. Override `DB_PORT` / `API_PORT` / `WEB_PORT` in `.env`.
+
 | URL | What |
 |---|---|
-| http://localhost:5173 | Frontend (Vite, hot reload) |
-| http://localhost:8000/api/docs | API docs (Swagger) |
-| http://localhost:8000/api/v1/health | Health check |
+| http://localhost:5474 | Frontend (Vite, hot reload) |
+| http://localhost:8474/api/docs | API docs (Swagger) |
+| http://localhost:8474/api/v1/health | Health check |
 
 ## Common commands
 

@@ -10,8 +10,8 @@ class Settings(BaseSettings):
 
     app_env: Literal["dev", "test", "prod"] = "dev"
     log_level: str = "info"
-    database_url: str = "postgresql+asyncpg://mentat:mentat@localhost:5432/mentat"
-    cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
+    database_url: str = "postgresql+asyncpg://mentat:mentat@localhost:5442/mentat"
+    cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5474"]
     anthropic_api_key: str | None = None
     tutor_model: str = "claude-haiku-5-5"
 
