@@ -26,6 +26,13 @@ Host ports default to **5442** (Postgres), **8474** (API) and **5474** (web) so 
 | http://localhost:8474/api/docs | API docs (Swagger) |
 | http://localhost:8474/api/v1/health | Health check |
 
+## On your phone (same Wi-Fi)
+
+Set `WEB_BIND=0.0.0.0` in `.env`, run `make up`, then open `http://<laptop-ip>:5474` on the phone
+(`ipconfig getifaddr en0` on macOS, `hostname -I` on Linux). Only the web port is exposed; Vite
+proxies `/api` to the API. For prod, the equivalent is `HTTP_BIND=0.0.0.0` → port 8473.
+No auth yet, so only do this on a network you trust.
+
 ## Common commands
 
 ```bash
