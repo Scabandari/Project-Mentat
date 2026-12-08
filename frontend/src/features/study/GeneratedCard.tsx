@@ -46,7 +46,7 @@ export function GeneratedCard({
         )}
       </div>
 
-      {showTimer && <TargetTimer targetMs={problem.target_ms} running={!answered} />}
+      <TargetTimer targetMs={problem.target_ms} running={!answered} hidden={!showTimer} />
 
       {problem.scene && <SceneView scene={problem.scene} />}
 
