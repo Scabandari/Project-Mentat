@@ -47,6 +47,8 @@ from app.services.scheduling import (
 from app.services.settings import get_settings
 
 LEARN_DEFAULT_NEW = 5
+# Don't introduce new cards while this many are still being (re)learned.
+MAX_IN_FLIGHT = 3
 _problem_adapter: TypeAdapter[Any] = TypeAdapter(ProblemOut)
 
 
@@ -171,6 +173,7 @@ async def _pick_card(
     session: AsyncSession, user_id: UUID, now: datetime, s: StudySession
 ) -> tuple[Card, bool] | None:
     base = _active_cards(s.deck_ids)
+    learning_states = [CardState.learning, CardState.relearning]
 
     if s.mode is StudyMode.drill:
         last = await session.scalar(
@@ -184,17 +187,32 @@ async def _pick_card(
         card = card or await session.scalar(base.limit(1))
         return (card, False) if card else None
 
+    # 1. Cards just missed / still being learned, once due: always first.
+    learning_due = await session.scalar(
+        _with_state(base, user_id)
+        .where(UserCardState.state.in_(learning_states), UserCardState.due <= now)
+        .order_by(UserCardState.due)
+        .limit(1)
+    )
+    if learning_due:
+        return learning_due, False
+
+    # 2. Regular due reviews.
     if s.mode is StudyMode.review:
         due = await session.scalar(
             _with_state(base, user_id)
-            .where(UserCardState.due <= now)
+            .where(UserCardState.state == CardState.review, UserCardState.due <= now)
             .order_by(UserCardState.due)
             .limit(1)
         )
         if due:
             return due, False
 
-    if await _new_served(session, s) < s.new_limit:
+    # 3. New cards, only while few cards are still unsettled.
+    in_flight = await _count(
+        session, _with_state(base, user_id).where(UserCardState.state.in_(learning_states))
+    )
+    if in_flight < MAX_IN_FLIGHT and await _new_served(session, s) < s.new_limit:
         new = await session.scalar(
             _without_state(base, user_id)
             .join(Deck, Deck.id == Card.deck_id)
@@ -204,10 +222,11 @@ async def _pick_card(
         if new:
             return new, True
 
+    # 4. Nothing else to do: pull learning cards forward instead of ending.
     ahead = await session.scalar(
         _with_state(base, user_id)
         .where(
-            UserCardState.state.in_([CardState.learning, CardState.relearning]),
+            UserCardState.state.in_(learning_states),
             UserCardState.due <= now + timedelta(seconds=LEARN_AHEAD_SECONDS),
         )
         .order_by(UserCardState.due)
