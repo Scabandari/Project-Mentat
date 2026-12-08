@@ -76,7 +76,7 @@ export function FlipCard({
         )}
       </div>
 
-      {showTimer && <TargetTimer targetMs={problem.target_ms} running={!revealed} />}
+      <TargetTimer targetMs={problem.target_ms} running={!revealed} hidden={!showTimer} />
 
       <div className="bg-card flex min-h-48 flex-col justify-center rounded-2xl border p-6">
         <Markdown className="text-lg">{problem.prompt}</Markdown>

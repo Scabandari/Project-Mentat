@@ -6,7 +6,20 @@ export const api = mentatApi.enhanceEndpoints({
   endpoints: {
     answerProblem: { invalidatesTags: ['study', 'catalog'] },
     endSession: { invalidatesTags: ['study', 'catalog'] },
-    updateSettings: { invalidatesTags: ['me'] },
+    updateSettings: {
+      invalidatesTags: ['me'],
+      // Optimistic: settings toggles (e.g. the study timer) should flip instantly.
+      async onQueryStarted({ settingsIn }, { dispatch, queryFulfilled }) {
+        const patch = dispatch(
+          mentatApi.util.updateQueryData('getSettings', undefined, (draft) => {
+            for (const [k, v] of Object.entries(settingsIn)) {
+              if (v !== null && v !== undefined) Object.assign(draft, { [k]: v })
+            }
+          }),
+        )
+        queryFulfilled.catch(patch.undo)
+      },
+    },
   },
 })
 

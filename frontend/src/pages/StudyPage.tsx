@@ -1,4 +1,4 @@
-import { X } from 'lucide-react'
+import { Timer, TimerOff, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 
@@ -9,6 +9,7 @@ import {
   useEndSessionMutation,
   useGetSettingsQuery,
   useNextProblemMutation,
+  useUpdateSettingsMutation,
 } from '@/api'
 import { useAppDispatch, useAppSelector } from '@/app/hooks'
 import { Button } from '@/components/ui/button'
@@ -36,6 +37,9 @@ export function StudyPage() {
   const study = useAppSelector((s) => s.study)
   const latency = useAppSelector(selectFlipLatency)
   const { data: settings } = useGetSettingsQuery()
+  const [updateSettings] = useUpdateSettingsMutation()
+  const showTimer = settings?.show_timer ?? true
+  const toggleTimer = () => void updateSettings({ settingsIn: { show_timer: !showTimer } })
 
   const [nextProblem] = useNextProblemMutation()
   const [answerProblem] = useAnswerProblemMutation()
@@ -136,6 +140,7 @@ export function StudyPage() {
       onClose={() => void quit()}
       progress={drill ? undefined : total ? (q!.reviewed / total) * 100 : 0}
       counter={q ? (drill ? `${q.reviewed} done` : `${q.reviewed} / ${total}`) : undefined}
+      timer={{ shown: showTimer, onToggle: toggleTimer }}
     >
       {problem?.answer_type === 'flip' ? (
         <FlipCard
@@ -143,7 +148,7 @@ export function StudyPage() {
           problem={problem}
           revealed={study.phase === 'revealed' || study.phase === 'grading'}
           busy={study.phase === 'grading' || study.phase === 'loading'}
-          showTimer={settings?.show_timer ?? true}
+          showTimer={showTimer}
           onReveal={() => dispatch(answerRevealed({ at: performance.now() }))}
           onRate={(r) => void rate(r)}
         />
@@ -154,7 +159,7 @@ export function StudyPage() {
           selected={study.selected}
           grade={study.lastGrade}
           busy={study.phase === 'loading' || study.phase === 'grading'}
-          showTimer={settings?.show_timer ?? true}
+          showTimer={showTimer}
           onAnswer={(r) => void choose(r)}
           onContinue={() => void loadNext()}
         />
@@ -170,11 +175,13 @@ function Shell({
   onClose,
   progress,
   counter,
+  timer,
 }: {
   children: React.ReactNode
   onClose: () => void
   progress?: number
   counter?: string
+  timer?: { shown: boolean; onToggle: () => void }
 }) {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-4 p-5">
@@ -188,6 +195,18 @@ function Shell({
           <div className="flex-1" />
         )}
         {counter && <span className="text-muted-foreground text-xs tabular-nums">{counter}</span>}
+        {timer && (
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label={timer.shown ? 'Hide timer' : 'Show timer'}
+            aria-pressed={timer.shown}
+            title={timer.shown ? 'Hide timer' : 'Show timer'}
+            onClick={timer.onToggle}
+          >
+            {timer.shown ? <Timer /> : <TimerOff />}
+          </Button>
+        )}
       </div>
       <div className="flex flex-1 flex-col">{children}</div>
     </main>
