@@ -238,3 +238,51 @@ async def test_stakes_format_changes_rendering(client: httpx.AsyncClient) -> Non
         s = await _session(client, mode="drill", deck_ids=[deck])
         p = await _first_of_type(client, s["id"], "bucket")
         assert marker in p["prompt"], (fmt, p["prompt"])
+
+
+@pytest.mark.usefixtures("static_only")
+async def test_missed_card_jumps_ahead_of_review_backlog(
+    client: httpx.AsyncClient, clock: Clock
+) -> None:
+    deck = await _deck_id(client, "combinatorics")
+    s = await _session(client, deck_ids=[deck], new_limit=2)
+    for _ in range(2):
+        p = (await _next(client, s["id"]))["problem"]
+        assert (await _answer(client, p["instance_id"], "easy")).status_code == 200
+    await client.post(f"{API}/sessions/{s['id']}/end")
+
+    # Both cards are now overdue reviews.
+    clock.advance(days=60)
+    s2 = await _session(client, deck_ids=[deck], new_limit=0)
+    assert s2["due_count"] == 2
+
+    missed = (await _next(client, s2["id"]))["problem"]
+    grade = (await _answer(client, missed["instance_id"], "again")).json()
+    assert grade["next_due"]  # relearning step: ~1 min out
+
+    # Once the relearning step is due, the missed card beats the older overdue review.
+    clock.advance(minutes=2)
+    nxt = (await _next(client, s2["id"]))["problem"]
+    assert nxt["card_id"] == missed["card_id"]
+
+
+@pytest.mark.usefixtures("static_only")
+async def test_new_cards_held_back_while_too_many_in_flight(
+    client: httpx.AsyncClient, clock: Clock
+) -> None:
+    from app.services.study import MAX_IN_FLIGHT
+
+    deck = await _deck_id(client, "combinatorics")
+    s = await _session(client, deck_ids=[deck], new_limit=MAX_IN_FLIGHT + 2)
+
+    missed: set[str] = set()
+    for _ in range(MAX_IN_FLIGHT):
+        p = (await _next(client, s["id"]))["problem"]
+        assert p["is_new"] is True
+        missed.add(p["card_id"])
+        assert (await _answer(client, p["instance_id"], "again")).status_code == 200
+
+    # New allowance remains, but the in-flight cap forces a missed card back first.
+    nxt = (await _next(client, s["id"]))["problem"]
+    assert nxt["is_new"] is False
+    assert nxt["card_id"] in missed

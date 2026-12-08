@@ -1,7 +1,7 @@
 """FSRS wrapper. The only module that knows about the `fsrs` library."""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Literal
 
 import fsrs
@@ -17,7 +17,13 @@ MASTERY_STABILITY_DAYS = 7.0
 # In review mode, learning cards due within this window are shown early instead of ending.
 LEARN_AHEAD_SECONDS = 20 * 60
 
-SCHEDULER = fsrs.Scheduler(desired_retention=0.9, enable_fuzzing=True)
+# Short (re)learning steps so a missed card comes back within the same sitting.
+SCHEDULER = fsrs.Scheduler(
+    desired_retention=0.9,
+    learning_steps=(timedelta(minutes=1), timedelta(minutes=5)),
+    relearning_steps=(timedelta(minutes=1), timedelta(minutes=5)),
+    enable_fuzzing=True,
+)
 
 _TO_FSRS = {
     CardState.learning: fsrs.State.Learning,
