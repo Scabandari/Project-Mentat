@@ -5,6 +5,16 @@ slug: poker-math
 name: Poker Math
 description: Compute or recall every number you need at the No-Limit Hold'em table, fast.
 version: 1
+tagline: Poker math, at the speed of thought.
+unlock: sequential
+features: [stakes_format]
+tutor_prompt: |
+  You are a patient poker-math coach for a beginner studying No-Limit Hold'em.
+
+  You are given a practice problem, the student's answer, the correct answer, and a worked
+  solution produced by tested code. Re-explain *why* the correct answer is right, in a
+  different way from the worked solution: an analogy, a smaller step-by-step, or the mental
+  shortcut a strong player would use at the table.
 
 decks:
   # ---------------------------------------------------------------- 0

@@ -5,7 +5,9 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 Rating = Literal["again", "hard", "good", "easy"]
-Mode = Literal["review", "drill", "learn"]
+Mode = Literal["review", "drill", "learn", "quiz"]
+LessonStyle = Literal["drill", "lesson_quiz"]
+Unlock = Literal["sequential", "open"]
 Action = Literal["fold", "call", "raise"]
 StakesFormat = Literal["live", "online"]
 
@@ -36,8 +38,15 @@ class DeckOut(BaseModel):
     due_count: int
     new_count: int
     mastery: float  # 0-1: share of cards with FSRS stability ≥ mastery threshold
-    locked: bool  # advisory: previous deck < 70% mastery. Never enforced.
+    locked: (
+        bool  # advisory: previous deck < 70% mastery. Never enforced; always false in open packs.
+    )
     has_lesson: bool
+    lesson_style: LessonStyle
+    builds_on: list[str]  # names of soft-prerequisite decks (hint only)
+    quiz_best_score: float | None  # 0-1, best full-deck quiz; None = never completed
+    quiz_attempts: int
+    quiz_passed: bool  # best score ≥ QUIZ_PASS ("Mastered" badge); gates nothing
 
 
 class PackOut(BaseModel):
@@ -45,10 +54,13 @@ class PackOut(BaseModel):
     slug: str
     name: str
     description: str
+    tagline: str
+    features: list[str]
+    unlock: Unlock
     deck_count: int
     due_count: int
     new_count: int  # unseen cards in the pack
-    new_today: int  # new cards a review session would introduce today (daily limit applied)
+    new_today: int  # new cards a review session would introduce today (this pack's daily limit)
 
 
 class PackDetailOut(PackOut):
@@ -57,18 +69,24 @@ class PackDetailOut(PackOut):
 
 class DeckDetailOut(DeckOut):
     lesson_md: str | None
+    pack_slug: str
 
 
 # ---------- Sessions ----------
 class SessionIn(BaseModel):
     mode: Mode = "review"
-    deck_ids: list[UUID] | None = None  # None = all decks
+    # The topic. None with no deck_ids = an "everything due" review across all packs (no new
+    # cards). None with deck_ids = inferred from the decks, which must share one pack.
+    pack_slug: str | None = None
+    deck_ids: list[UUID] | None = None  # None = every deck in the pack; quiz: exactly one
     new_limit: int | None = Field(default=None, ge=0, le=100)  # None = remaining daily allowance
+    missed_only: bool = False  # quiz: re-ask only what the last full quiz on this deck missed
 
 
 class SessionOut(BaseModel):
     id: UUID
     mode: Mode
+    pack_slug: str | None
     deck_ids: list[UUID]
     started_at: datetime
     due_count: int
@@ -165,6 +183,7 @@ class GradeOut(BaseModel):
     back_md: str | None
     shortcut: str
     explanation_md: str
+    source_url: str | None = None  # documentation backing the answer (authored cards)
     latency_ms: int
     target_ms: int
     next_due: datetime | None  # None when the review didn't touch the schedule (drill)
@@ -179,6 +198,28 @@ class DeckStat(BaseModel):
     median_latency_ms: int
 
 
+class MissedQuestion(BaseModel):
+    card_id: UUID
+    prompt: str
+    your_answer: str | None
+    correct_answer: str
+    explanation_md: str
+
+
+class QuizResultOut(BaseModel):
+    deck_id: UUID
+    deck_name: str
+    total: int
+    answered: int
+    correct: int
+    score: float  # correct / total
+    passed: bool  # score ≥ QUIZ_PASS and every question answered
+    missed_only: bool
+    best_score: float | None  # best full-deck score so far, after this attempt
+    missed: list[MissedQuestion]
+    next_deck_id: UUID | None  # next deck in the pack's suggested order
+
+
 class SessionSummaryOut(BaseModel):
     session_id: UUID
     mode: Mode
@@ -188,6 +229,7 @@ class SessionSummaryOut(BaseModel):
     median_latency_ms: int
     duration_s: int
     by_deck: list[DeckStat]
+    quiz: QuizResultOut | None = None  # set for quiz sessions
 
 
 # ---------- Tutor / config ----------

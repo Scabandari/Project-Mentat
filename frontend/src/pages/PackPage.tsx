@@ -1,5 +1,5 @@
-import { BarChart3, Dumbbell, Play } from 'lucide-react'
-import { Link, useNavigate } from 'react-router'
+import { ArrowLeft, BarChart3, CircleCheck, Dumbbell, Play } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router'
 
 import {
   type DeckOut,
@@ -7,6 +7,7 @@ import {
   useCreateSessionMutation,
   useGetPackQuery,
   useGetSettingsQuery,
+  useListPacksQuery,
   useUpdateSettingsMutation,
 } from '@/api'
 import { SegmentedToggle } from '@/components/SegmentedToggle'
@@ -15,17 +16,17 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/utils'
 
-const PACK = 'poker-math'
-
-export function HomePage() {
+export function PackPage() {
+  const { packSlug = '' } = useParams()
   const navigate = useNavigate()
-  const { data: pack, isLoading, isError } = useGetPackQuery({ slug: PACK })
+  const { data: pack, isLoading, isError } = useGetPackQuery({ slug: packSlug })
+  const { data: packs } = useListPacksQuery()
   const { data: settings } = useGetSettingsQuery()
   const [updateSettings, { isLoading: savingSettings }] = useUpdateSettingsMutation()
   const [createSession, { isLoading: starting }] = useCreateSessionMutation()
 
   async function start(sessionIn: SessionIn) {
-    const s = await createSession({ sessionIn }).unwrap()
+    const s = await createSession({ sessionIn: { ...sessionIn, pack_slug: packSlug } }).unwrap()
     navigate(`/study/${s.id}`)
   }
 
@@ -33,33 +34,44 @@ export function HomePage() {
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-5 p-5 pb-10">
-      <header className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Mentat</h1>
-          <p className="text-muted-foreground text-sm">Poker math, at the speed of thought.</p>
+      <header className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1">
+          {(packs?.length ?? 0) > 1 && (
+            <Button asChild size="icon" variant="ghost" aria-label="All topics">
+              <Link to="/">
+                <ArrowLeft />
+              </Link>
+            </Button>
+          )}
+          <div className="min-w-0">
+            <h1 className="truncate text-3xl font-bold tracking-tight">{pack?.name ?? 'Mentat'}</h1>
+            {pack?.tagline && <p className="text-muted-foreground text-sm">{pack.tagline}</p>}
+          </div>
         </div>
         <div className="flex items-center gap-1">
           <Button asChild size="icon" variant="ghost" aria-label="Progress">
-            <Link to="/stats">
+            <Link to={`/stats?pack=${packSlug}`}>
               <BarChart3 />
             </Link>
           </Button>
-          <SegmentedToggle
-            label="Stakes format"
-            value={settings?.stakes_format ?? 'online'}
-            disabled={savingSettings || !settings}
-            onChange={(stakes_format) => void updateSettings({ settingsIn: { stakes_format } })}
-            options={[
-              { value: 'live', label: 'Live' },
-              { value: 'online', label: 'Online' },
-            ]}
-          />
+          {pack?.features.includes('stakes_format') && (
+            <SegmentedToggle
+              label="Stakes format"
+              value={settings?.stakes_format ?? 'online'}
+              disabled={savingSettings || !settings}
+              onChange={(stakes_format) => void updateSettings({ settingsIn: { stakes_format } })}
+              options={[
+                { value: 'live', label: 'Live' },
+                { value: 'online', label: 'Online' },
+              ]}
+            />
+          )}
         </div>
       </header>
 
       {isError && (
         <p className="border-destructive/40 text-destructive rounded-lg border p-4 text-sm">
-          Can’t reach the API.
+          Can’t load this topic.
         </p>
       )}
 
@@ -95,6 +107,7 @@ export function HomePage() {
           <DeckRow
             key={deck.id}
             deck={deck}
+            to={`/t/${packSlug}/decks/${deck.id}`}
             newAllowed={(pack.new_today ?? 0) > 0}
             disabled={starting}
             onStudy={() => void start({ mode: 'review', deck_ids: [deck.id] })}
@@ -117,18 +130,21 @@ function Stat({ label, value, accent }: { label: string; value?: number; accent:
 
 function DeckRow({
   deck,
+  to,
   newAllowed,
   disabled,
   onStudy,
   onDrill,
 }: {
   deck: DeckOut
+  to: string
   newAllowed: boolean
   disabled: boolean
   onStudy: () => void
   onDrill: () => void
 }) {
   const empty = deck.card_count === 0
+  const quiz = deck.lesson_style === 'lesson_quiz'
   // New cards are only studyable while today's new-card allowance remains.
   const studyable = deck.due_count > 0 || (newAllowed && deck.new_count > 0)
   return (
@@ -143,7 +159,7 @@ function DeckRow({
       </div>
       <div className="min-w-0 flex-1">
         <Link
-          to={`/decks/${deck.id}`}
+          to={to}
           className={cn(
             'block truncate font-medium after:absolute after:inset-0',
             deck.locked && 'text-muted-foreground',
@@ -159,28 +175,47 @@ function DeckRow({
             aria-label={`${deck.name} mastery`}
           />
           <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
-            {empty ? 'soon' : `${deck.due_count} due · ${deck.new_count} new`}
+            {empty
+              ? 'soon'
+              : quiz
+                ? quizStatus(deck)
+                : `${deck.due_count} due · ${deck.new_count} new`}
           </span>
         </div>
       </div>
-      <Button
-        size="icon"
-        variant="ghost"
-        aria-label={`Drill ${deck.name}`}
-        disabled={empty || disabled}
-        onClick={onDrill}
-      >
-        <Dumbbell />
-      </Button>
-      <Button
-        size="icon"
-        variant="secondary"
-        aria-label={`Study ${deck.name}`}
-        disabled={!studyable || disabled}
-        onClick={onStudy}
-      >
-        <Play />
-      </Button>
+      {quiz ? (
+        deck.quiz_passed && (
+          <CircleCheck className="size-5 text-emerald-400" aria-label={`${deck.name} mastered`} />
+        )
+      ) : (
+        <>
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label={`Drill ${deck.name}`}
+            disabled={empty || disabled}
+            onClick={onDrill}
+          >
+            <Dumbbell />
+          </Button>
+          <Button
+            size="icon"
+            variant="secondary"
+            aria-label={`Study ${deck.name}`}
+            disabled={!studyable || disabled}
+            onClick={onStudy}
+          >
+            <Play />
+          </Button>
+        </>
+      )}
     </div>
   )
+}
+
+/** Lesson-quiz decks report their best quiz instead of due/new counts. */
+function quizStatus(deck: DeckOut) {
+  if (deck.quiz_best_score == null) return 'not started'
+  const best = `best ${Math.round(deck.quiz_best_score * 100)}%`
+  return deck.quiz_passed ? `mastered · ${best}` : best
 }

@@ -25,6 +25,17 @@ class StudyMode(StrEnum):
     review = "review"
     drill = "drill"
     learn = "learn"
+    quiz = "quiz"
+
+
+class LessonStyle(StrEnum):
+    drill = "drill"
+    lesson_quiz = "lesson_quiz"
+
+
+class UnlockMode(StrEnum):
+    sequential = "sequential"
+    open = "open"
 
 
 def str_enum(enum_cls: type[StrEnum], name: str) -> Enum:

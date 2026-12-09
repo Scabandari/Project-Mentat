@@ -18,7 +18,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, Timestamped, UUIDPk
-from app.models.enums import AnswerType, CardKind, str_enum
+from app.models.enums import AnswerType, CardKind, LessonStyle, UnlockMode, str_enum
 
 
 class Updated:
@@ -34,6 +34,12 @@ class Pack(UUIDPk, Timestamped, Updated, Base):
     name: Mapped[str] = mapped_column(String(120))
     description: Mapped[str] = mapped_column(Text, server_default="")
     version: Mapped[int] = mapped_column(Integer, server_default="1")
+    tagline: Mapped[str] = mapped_column(Text, server_default="")
+    tutor_prompt: Mapped[str | None] = mapped_column(Text)
+    features: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    unlock: Mapped[UnlockMode] = mapped_column(
+        str_enum(UnlockMode, "unlock_mode"), server_default=UnlockMode.sequential.value
+    )
 
     decks: Mapped[list["Deck"]] = relationship(
         back_populates="pack", order_by="Deck.position", cascade="all, delete-orphan"
@@ -54,6 +60,10 @@ class Deck(UUIDPk, Timestamped, Updated, Base):
     unlock_after_deck_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("decks.id", ondelete="SET NULL")
     )
+    lesson_style: Mapped[LessonStyle] = mapped_column(
+        str_enum(LessonStyle, "lesson_style"), server_default=LessonStyle.drill.value
+    )
+    builds_on: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
 
     pack: Mapped[Pack] = relationship(back_populates="decks")
     cards: Mapped[list["Card"]] = relationship(
@@ -74,6 +84,7 @@ class Card(UUIDPk, Timestamped, Updated, Base):
     front_md: Mapped[str | None] = mapped_column(Text)
     back_md: Mapped[str | None] = mapped_column(Text)
     target_ms: Mapped[int] = mapped_column(Integer)
+    difficulty: Mapped[int | None] = mapped_column(SmallInteger)
     is_active: Mapped[bool] = mapped_column(Boolean, server_default="true")
     position: Mapped[int] = mapped_column(SmallInteger)
 

@@ -13,18 +13,22 @@ from langchain_core.prompts import ChatPromptTemplate
 
 from app.core.config import get_settings
 
-SYSTEM = """You are a patient poker-math coach for a beginner studying No-Limit Hold'em.
+# A pack's `tutor_prompt` sets the persona; these rules always apply on top of it.
+DEFAULT_PERSONA = """You are a patient tutor. You are given a practice problem, the student's
+answer, the correct answer, and a worked solution. Re-explain *why* the correct answer is
+right, in a different way from the worked solution: an analogy, a smaller step-by-step, or
+the mental shortcut an expert would use."""
 
-You are given a practice problem, the student's answer, the correct answer, and a worked
-solution produced by tested code. Re-explain *why* the correct answer is right, in a
-different way from the worked solution: an analogy, a smaller step-by-step, or the mental
-shortcut a strong player would use at the table.
-
-Rules:
-- Every number you state must come from the problem or the worked solution. Never compute
-  new figures and never contradict the worked solution.
+RULES = """Rules:
+- Every fact or number you state must come from the problem or the worked solution.
+  Never compute new figures and never contradict the worked solution.
 - If the student was wrong, name the likely mistake in one sentence, without scolding.
 - Plain Markdown, at most 150 words. No preamble, no sign-off."""
+
+
+def system_prompt(persona: str | None) -> str:
+    return f"{(persona or DEFAULT_PERSONA).strip()}\n\n{RULES}"
+
 
 HUMAN = """Problem: {prompt}
 {scene}
@@ -36,7 +40,7 @@ Worked solution:
 
 {question}"""
 
-PROMPT = ChatPromptTemplate.from_messages([("system", SYSTEM), ("human", HUMAN)])
+PROMPT = ChatPromptTemplate.from_messages([("system", "{system}"), ("human", HUMAN)])
 
 
 @lru_cache
@@ -70,10 +74,12 @@ async def explain(
     verdict: str,
     explanation: str,
     question: str | None,
+    persona: str | None = None,
 ) -> str:
     chain = PROMPT | model | StrOutputParser()
     return await chain.ainvoke(
         {
+            "system": system_prompt(persona),
             "prompt": prompt,
             "scene": scene,
             "student_answer": student_answer,
@@ -85,6 +91,6 @@ async def explain(
     )
 
 
-def render_messages(**kw: str) -> list[BaseMessage]:
+def render_messages(persona: str | None = None, **kw: str) -> list[BaseMessage]:
     """For tests / debugging: the exact messages sent to the model."""
-    return PROMPT.format_messages(**kw)
+    return PROMPT.format_messages(system=system_prompt(persona), **kw)

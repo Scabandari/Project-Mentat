@@ -77,7 +77,12 @@ const injectedRtkApi = api
         providesTags: ['study', 'meta'],
       }),
       getStatsOverview: build.query<GetStatsOverviewApiResponse, GetStatsOverviewApiArg>({
-        query: () => ({ url: `/api/v1/stats/overview` }),
+        query: (queryArg) => ({
+          url: `/api/v1/stats/overview`,
+          params: {
+            pack: queryArg.pack,
+          },
+        }),
         providesTags: ['stats'],
       }),
       getDeckStats: build.query<GetDeckStatsApiResponse, GetDeckStatsApiArg>({
@@ -133,7 +138,9 @@ export type TutorExplainApiArg = {
 export type GetConfigApiResponse = /** status 200 Successful Response */ ConfigOut
 export type GetConfigApiArg = void
 export type GetStatsOverviewApiResponse = /** status 200 Successful Response */ StatsOverviewOut
-export type GetStatsOverviewApiArg = void
+export type GetStatsOverviewApiArg = {
+  pack?: string | null
+}
 export type GetDeckStatsApiResponse = /** status 200 Successful Response */ DeckStatsOut
 export type GetDeckStatsApiArg = {
   deckId: string
@@ -170,6 +177,9 @@ export type PackOut = {
   slug: string
   name: string
   description: string
+  tagline: string
+  features: string[]
+  unlock: 'sequential' | 'open'
   deck_count: number
   due_count: number
   new_count: number
@@ -187,12 +197,20 @@ export type DeckOut = {
   mastery: number
   locked: boolean
   has_lesson: boolean
+  lesson_style: 'drill' | 'lesson_quiz'
+  builds_on: string[]
+  quiz_best_score: number | null
+  quiz_attempts: number
+  quiz_passed: boolean
 }
 export type PackDetailOut = {
   id: string
   slug: string
   name: string
   description: string
+  tagline: string
+  features: string[]
+  unlock: 'sequential' | 'open'
   deck_count: number
   due_count: number
   new_count: number
@@ -211,11 +229,18 @@ export type DeckDetailOut = {
   mastery: number
   locked: boolean
   has_lesson: boolean
+  lesson_style: 'drill' | 'lesson_quiz'
+  builds_on: string[]
+  quiz_best_score: number | null
+  quiz_attempts: number
+  quiz_passed: boolean
   lesson_md: string | null
+  pack_slug: string
 }
 export type SessionOut = {
   id: string
-  mode: 'review' | 'drill' | 'learn'
+  mode: 'review' | 'drill' | 'learn' | 'quiz'
+  pack_slug: string | null
   deck_ids: string[]
   started_at: string
   due_count: number
@@ -230,9 +255,11 @@ export type ErrorOut = {
   error: ErrorBody
 }
 export type SessionIn = {
-  mode?: 'review' | 'drill' | 'learn'
+  mode?: 'review' | 'drill' | 'learn' | 'quiz'
+  pack_slug?: string | null
   deck_ids?: string[] | null
   new_limit?: number | null
+  missed_only?: boolean
 }
 export type Scene = {
   hero?: string[]
@@ -331,15 +358,36 @@ export type DeckStat = {
   accuracy: number
   median_latency_ms: number
 }
+export type MissedQuestion = {
+  card_id: string
+  prompt: string
+  your_answer: string | null
+  correct_answer: string
+  explanation_md: string
+}
+export type QuizResultOut = {
+  deck_id: string
+  deck_name: string
+  total: number
+  answered: number
+  correct: number
+  score: number
+  passed: boolean
+  missed_only: boolean
+  best_score: number | null
+  missed: MissedQuestion[]
+  next_deck_id: string | null
+}
 export type SessionSummaryOut = {
   session_id: string
-  mode: 'review' | 'drill' | 'learn'
+  mode: 'review' | 'drill' | 'learn' | 'quiz'
   reviewed: number
   correct: number
   accuracy: number
   median_latency_ms: number
   duration_s: number
   by_deck: DeckStat[]
+  quiz?: QuizResultOut | null
 }
 export type GradeOut = {
   instance_id: string
@@ -350,6 +398,7 @@ export type GradeOut = {
   back_md: string | null
   shortcut: string
   explanation_md: string
+  source_url?: string | null
   latency_ms: number
   target_ms: number
   next_due: string | null

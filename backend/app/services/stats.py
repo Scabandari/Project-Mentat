@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Card, CardKind, CardState, Deck, Review, UserCardState
+from app.models import Card, CardKind, CardState, Deck, Pack, Review, UserCardState
 from app.schemas.study import (
     CardStatRow,
     DayStat,
@@ -28,7 +28,14 @@ def _median(xs: list[int]) -> int | None:
     return int(statistics.median(xs)) if xs else None
 
 
-async def overview(session: AsyncSession, user_id: UUID, now: datetime) -> StatsOverviewOut:
+async def overview(
+    session: AsyncSession, user_id: UUID, now: datetime, pack_slug: str | None = None
+) -> StatsOverviewOut:
+    pack_id: UUID | None = None
+    if pack_slug is not None:
+        pack_id = await session.scalar(select(Pack.id).where(Pack.slug == pack_slug))
+        if pack_id is None:
+            raise HTTPException(404, f"Pack '{pack_slug}' not found")
     tz = ZoneInfo((await get_settings(session, user_id)).timezone)
     today = now.astimezone(tz).date()
     since = datetime.combine(today - timedelta(days=29), datetime.min.time(), tz)
@@ -46,7 +53,11 @@ async def overview(session: AsyncSession, user_id: UUID, now: datetime) -> Stats
             )
             .join(Card, Card.id == Review.card_id)
             .join(Deck, Deck.id == Card.deck_id)
-            .where(Review.user_id == user_id, Review.created_at >= since)
+            .where(
+                Review.user_id == user_id,
+                Review.created_at >= since,
+                *([Deck.pack_id == pack_id] if pack_id else []),
+            )
         )
     ).all()
 
@@ -99,7 +110,13 @@ async def overview(session: AsyncSession, user_id: UUID, now: datetime) -> Stats
         select(func.count())
         .select_from(UserCardState)
         .join(Card, Card.id == UserCardState.card_id)
-        .where(UserCardState.user_id == user_id, UserCardState.due <= now, Card.is_active.is_(True))
+        .join(Deck, Deck.id == Card.deck_id)
+        .where(
+            UserCardState.user_id == user_id,
+            UserCardState.due <= now,
+            Card.is_active.is_(True),
+            *([Deck.pack_id == pack_id] if pack_id else []),
+        )
     )
     return StatsOverviewOut(
         streak_days=streak,
