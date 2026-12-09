@@ -8,10 +8,10 @@ from fastapi import HTTPException
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Card, CardState, Deck, Pack, UnlockMode, UserCardState, UserDeckProgress
+from app.models import Card, CardState, Deck, Pack, UnlockMode, UserCardState
 from app.schemas.study import DeckDetailOut, DeckOut, PackDetailOut, PackOut
 from app.services.scheduling import MASTERY_STABILITY_DAYS
-from app.services.study import QUIZ_PASS, daily_new_remaining
+from app.services.study import QUIZ_PASS, DeckQuizStats, daily_new_remaining, deck_quiz_stats
 
 UNLOCK_MASTERY = 0.7
 
@@ -49,7 +49,7 @@ def _deck_out(
     deck: Deck,
     c: _Counts,
     prev_mastery: float | None,
-    progress: UserDeckProgress | None,
+    quiz: DeckQuizStats,
     names: dict[str, str],
 ) -> DeckOut:
     mastery = c.mastered / c.cards if c.cards else 0.0
@@ -67,9 +67,10 @@ def _deck_out(
         has_lesson=bool(deck.lesson_md),
         lesson_style=deck.lesson_style.value,
         builds_on=[names[slug] for slug in deck.builds_on if slug in names],
-        quiz_best_score=round(progress.best_score, 3) if progress else None,
-        quiz_attempts=progress.attempts if progress else 0,
-        quiz_passed=bool(progress and progress.best_score >= QUIZ_PASS),
+        quiz_score=quiz.score,
+        quiz_missed=quiz.missed,
+        quiz_attempts=quiz.attempts,
+        quiz_mastered=quiz.score >= QUIZ_PASS,
     )
 
 
@@ -77,15 +78,7 @@ async def _decks_out(
     session: AsyncSession, user_id: UUID, now: datetime, pack: Pack, decks: list[Deck]
 ) -> list[DeckOut]:
     counts = await _deck_counts(session, user_id, now, [d.id for d in decks])
-    progress = {
-        p.deck_id: p
-        for p in await session.scalars(
-            select(UserDeckProgress).where(
-                UserDeckProgress.user_id == user_id,
-                UserDeckProgress.deck_id.in_([d.id for d in decks]),
-            )
-        )
-    }
+    quiz = await deck_quiz_stats(session, user_id, [d.id for d in decks])
     names = {d.slug: d.name for d in decks}
     open_pack = pack.unlock is UnlockMode.open
     by_id = {d.id: d for d in decks}
@@ -100,7 +93,7 @@ async def _decks_out(
             if d.unlock_after_deck_id in by_id and not open_pack
             else None
         )
-        out.append(_deck_out(d, counts.get(d.id, _Counts()), prev, progress.get(d.id), names))
+        out.append(_deck_out(d, counts.get(d.id, _Counts()), prev, quiz[d.id], names))
     return out
 
 

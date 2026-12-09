@@ -10,6 +10,7 @@ import {
   useListPacksQuery,
   useUpdateSettingsMutation,
 } from '@/api'
+import { quizStatus } from '@/features/study/quizStatus'
 import { SegmentedToggle } from '@/components/SegmentedToggle'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -184,7 +185,7 @@ function DeckRow({
         </div>
       </div>
       {quiz ? (
-        deck.quiz_passed && (
+        deck.quiz_mastered && (
           <CircleCheck className="size-5 text-emerald-400" aria-label={`${deck.name} mastered`} />
         )
       ) : (
@@ -211,11 +212,4 @@ function DeckRow({
       )}
     </div>
   )
-}
-
-/** Lesson-quiz decks report their best quiz instead of due/new counts. */
-function quizStatus(deck: DeckOut) {
-  if (deck.quiz_best_score == null) return 'not started'
-  const best = `best ${Math.round(deck.quiz_best_score * 100)}%`
-  return deck.quiz_passed ? `mastered · ${best}` : best
 }

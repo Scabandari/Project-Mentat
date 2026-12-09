@@ -78,9 +78,7 @@ async def clean_user_data() -> AsyncIterator[None]:
 
     async with SessionLocal() as session:
         await session.execute(
-            text(
-                "TRUNCATE reviews, problem_instances, study_sessions, user_card_states, user_deck_progress CASCADE"
-            )
+            text("TRUNCATE reviews, problem_instances, study_sessions, user_card_states CASCADE")
         )
         await session.execute(text("UPDATE users SET settings = '{}'::jsonb"))
         await session.commit()

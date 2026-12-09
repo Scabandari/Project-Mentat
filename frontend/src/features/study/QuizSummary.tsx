@@ -23,6 +23,7 @@ export function QuizSummary({ quiz }: { quiz: QuizResultOut }) {
         </div>
         <p className="text-muted-foreground text-sm tabular-nums">
           {quiz.correct} of {quiz.total} correct
+          {quiz.missed_only && ' (missed questions)'}
           {unfinished && ` · ${quiz.total - quiz.answered} unanswered`}
         </p>
         <Verdict quiz={quiz} />
@@ -54,18 +55,14 @@ export function QuizSummary({ quiz }: { quiz: QuizResultOut }) {
 }
 
 function Verdict({ quiz }: { quiz: QuizResultOut }) {
-  if (quiz.missed_only) {
-    return <p className="text-sm">Missed-question retake. Your best full score is unchanged.</p>
-  }
-  if (quiz.answered < quiz.total) {
-    return <p className="text-sm">Quiz ended early, so it wasn’t recorded.</p>
-  }
-  if (quiz.passed) {
-    return <p className="text-sm font-medium text-emerald-400">Mastered</p>
+  const deck = `${Math.round(quiz.deck_score * 100)}%`
+  if (quiz.mastered) {
+    return <p className="text-sm font-medium text-emerald-400">Mastered · deck {deck}</p>
   }
   return (
     <p className="text-sm">
-      {Math.round(QUIZ_PASS * 100)}% marks the deck mastered. Re-read the theory and try again.
+      Deck score {deck}. {Math.round(QUIZ_PASS * 100)}% marks it mastered
+      {quiz.missed.length > 0 ? ': retake the missed questions to close the gap.' : '.'}
     </p>
   )
 }

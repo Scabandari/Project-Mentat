@@ -28,9 +28,10 @@ const deck = (over: Partial<DeckOut> = {}): DeckOut => ({
   has_lesson: true,
   lesson_style: 'lesson_quiz',
   builds_on: [],
-  quiz_best_score: null,
+  quiz_score: 0,
+  quiz_missed: 0,
   quiz_attempts: 0,
-  quiz_passed: false,
+  quiz_mastered: false,
   ...over,
 })
 
@@ -117,7 +118,7 @@ describe('PackPage', () => {
   const cloud: PackDetailOut = {
     ...pack(),
     decks: [
-      deck({ quiz_best_score: 1, quiz_attempts: 2, quiz_passed: true }),
+      deck({ quiz_score: 1, quiz_attempts: 2, quiz_mastered: true }),
       deck({ id: 'd2', slug: 'databases', name: 'Databases', section: 5 }),
     ],
   }
@@ -131,7 +132,7 @@ describe('PackPage', () => {
     at('/t/cloud-infra', <Route path="/t/:packSlug" element={<PackPage />} />)
 
     expect(await screen.findByText('Cloud Architecture')).toBeInTheDocument()
-    expect(screen.getByText('mastered · best 100%')).toBeInTheDocument()
+    expect(screen.getByText('mastered · 100%')).toBeInTheDocument()
     expect(screen.getByText('not started')).toBeInTheDocument()
     expect(screen.getByLabelText('Networking mastered')).toBeInTheDocument()
     expect(screen.queryByRole('radiogroup', { name: 'Stakes format' })).not.toBeInTheDocument()
@@ -203,7 +204,7 @@ describe('DeckPage (lesson quiz)', () => {
 
   it('offers a retake and a missed-only retake after an imperfect quiz', async () => {
     const { calls } = mockApi({
-      'GET /api/v1/decks/d1': detail({ quiz_attempts: 1, quiz_best_score: 0.75 }),
+      'GET /api/v1/decks/d1': detail({ quiz_attempts: 1, quiz_score: 0.75, quiz_missed: 1 }),
       'GET /api/v1/packs/cloud-infra': { ...pack(), decks: [] },
       'GET /api/v1/stats/decks/d1': { deck_id: 'd1', deck_name: 'Networking', cards: [] },
       'POST /api/v1/sessions': { id: 's9' },
@@ -211,7 +212,7 @@ describe('DeckPage (lesson quiz)', () => {
     const user = userEvent.setup()
     renderDeck()
 
-    expect(await screen.findByText('best 75%')).toBeInTheDocument()
+    expect(await screen.findByText('75% · 1 missed')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Retake quiz' })).toBeEnabled()
     await user.click(screen.getByRole('button', { name: 'Missed' }))
     await screen.findByText('study page')
@@ -232,18 +233,18 @@ describe('QuizSummary', () => {
     answered: 4,
     correct: 4,
     score: 1,
-    passed: true,
     missed_only: false,
-    best_score: 1,
+    deck_score: 1,
+    mastered: true,
     missed: [],
     next_deck_id: 'd2',
     ...over,
   })
 
-  it('marks a pass as mastered', () => {
+  it('marks a mastered deck', () => {
     render(<QuizSummary quiz={result()} />)
     expect(screen.getByText('100%')).toBeInTheDocument()
-    expect(screen.getByText('Mastered')).toBeInTheDocument()
+    expect(screen.getByText('Mastered · deck 100%')).toBeInTheDocument()
   })
 
   it('lists missed questions with the right answer and explanation', () => {
@@ -252,7 +253,8 @@ describe('QuizSummary', () => {
         quiz={result({
           correct: 3,
           score: 0.75,
-          passed: false,
+          deck_score: 0.75,
+          mastered: false,
           missed: [
             {
               card_id: 'c3',
@@ -266,20 +268,30 @@ describe('QuizSummary', () => {
       />,
     )
     expect(screen.getByText('75%')).toBeInTheDocument()
-    expect(screen.getByText(/80% marks the deck mastered/)).toBeInTheDocument()
+    expect(screen.getByText(/Deck score 75%\. 80% marks it mastered/)).toBeInTheDocument()
+    expect(screen.getByText(/retake the missed questions/)).toBeInTheDocument()
     expect(screen.getByText('Security group outbound rule')).toBeInTheDocument()
     expect(screen.getByText('NACL blocks ephemeral ports')).toBeInTheDocument()
     expect(screen.getByText('NACLs are stateless.')).toBeInTheDocument()
   })
 
-  it('explains retakes and unfinished quizzes', () => {
-    const { rerender } = render(
-      <QuizSummary quiz={result({ missed_only: true, passed: false, total: 1, correct: 1 })} />,
+  it('credits a missed-only retake to the deck score', () => {
+    render(
+      <QuizSummary
+        quiz={result({ missed_only: true, total: 1, correct: 1, deck_score: 1, mastered: true })}
+      />,
     )
-    expect(screen.getByText(/best full score is unchanged/)).toBeInTheDocument()
+    expect(screen.getByText(/missed questions/)).toBeInTheDocument()
+    expect(screen.getByText('Mastered · deck 100%')).toBeInTheDocument()
+  })
 
-    rerender(<QuizSummary quiz={result({ answered: 1, correct: 1, score: 0.25, passed: false })} />)
+  it('shows unanswered questions on an abandoned quiz', () => {
+    render(
+      <QuizSummary
+        quiz={result({ answered: 1, correct: 1, score: 0.25, deck_score: 0.25, mastered: false })}
+      />,
+    )
     expect(screen.getByText(/3 unanswered/)).toBeInTheDocument()
-    expect(screen.getByText(/wasn’t recorded/)).toBeInTheDocument()
+    expect(screen.getByText(/Deck score 25%/)).toBeInTheDocument()
   })
 })

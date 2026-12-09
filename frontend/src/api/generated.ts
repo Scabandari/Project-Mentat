@@ -199,9 +199,10 @@ export type DeckOut = {
   has_lesson: boolean
   lesson_style: 'drill' | 'lesson_quiz'
   builds_on: string[]
-  quiz_best_score: number | null
+  quiz_score: number
+  quiz_missed: number
   quiz_attempts: number
-  quiz_passed: boolean
+  quiz_mastered: boolean
 }
 export type PackDetailOut = {
   id: string
@@ -231,9 +232,10 @@ export type DeckDetailOut = {
   has_lesson: boolean
   lesson_style: 'drill' | 'lesson_quiz'
   builds_on: string[]
-  quiz_best_score: number | null
+  quiz_score: number
+  quiz_missed: number
   quiz_attempts: number
-  quiz_passed: boolean
+  quiz_mastered: boolean
   lesson_md: string | null
   pack_slug: string
 }
@@ -372,9 +374,9 @@ export type QuizResultOut = {
   answered: number
   correct: number
   score: number
-  passed: boolean
   missed_only: boolean
-  best_score: number | null
+  deck_score: number
+  mastered: boolean
   missed: MissedQuestion[]
   next_deck_id: string | null
 }

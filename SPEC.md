@@ -170,7 +170,7 @@ Scoped and optional; the app works fully without it.
 | `lesson_style` | Default for decks that don't set one |
 
 - Sessions take `pack_slug`. With `deck_ids` only, the pack is inferred (decks must share one). With neither, the session reviews due cards across every pack and introduces **no new cards**.
-- The daily new-card limit applies **per pack**, so one topic never starves another. Quiz sessions don't consume it.
+- The daily new-card limit applies **per pack** and is a ceiling, not a quota: at most `daily_new_limit` new cards per topic per day, and unused days don't roll over. Quiz sessions ignore it and don't consume it.
 - Decks may declare `builds_on: [deck-slug]`: a soft prerequisite shown as a hint, never enforced.
 
 **Lesson styles** (per deck):
@@ -181,8 +181,8 @@ Scoped and optional; the app works fully without it.
 | `lesson_quiz` | Short theory (`lesson_md`, 3–5 min read), then a **quiz**: every question in the deck once, easiest first, feedback after each, score at the end |
 
 - **Difficulty**: cards carry `difficulty: 1 | 2 | 3` (recall, apply, scenario). The loader sorts each deck's cards by difficulty, keeping authored order within a level.
-- **Quiz mode** (`mode: quiz`, exactly one deck): ignores the daily cap; a card's first-ever answer is its first FSRS review, so questions then come back in normal Review. Retakes are practice and don't touch FSRS. `missed_only: true` re-asks what the last quiz on that deck got wrong.
-- **Mastered**: a complete, full-deck quiz at ≥ 80% marks the deck mastered (`user_deck_progress`: best score, attempts, passed_at). It gates nothing. Abandoned quizzes and missed-only retakes are not recorded.
+- **Quiz mode** (`mode: quiz`, exactly one deck): ignores the daily cap. Every answer, retakes included, is an FSRS review, so a miss comes back sooner and the questions then live in normal Review. FSRS gives little extra stability to a correct answer minutes after the last one, so retakes can't inflate intervals. `missed_only: true` re-asks the questions whose latest quiz answer was wrong.
+- **Deck score / Mastered**: the share of a deck's active questions whose latest quiz answer was right, across every quiz, retake and abandoned quiz. ≥ 80% marks the deck mastered. It gates nothing. Computed from reviews; no progress table.
 
 **Authored multiple choice.** Static cards may be `answer_type: choice`:
 

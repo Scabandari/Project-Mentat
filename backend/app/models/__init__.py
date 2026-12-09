@@ -13,7 +13,6 @@ from app.models.study import (
     Review,
     StudySession,
     UserCardState,
-    UserDeckProgress,
 )
 from app.models.user import DEFAULT_USER_ID, User
 
@@ -34,5 +33,4 @@ __all__ = [
     "UnlockMode",
     "User",
     "UserCardState",
-    "UserDeckProgress",
 ]

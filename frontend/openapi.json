@@ -1165,24 +1165,21 @@
             "type": "array",
             "title": "Builds On"
           },
-          "quiz_best_score": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quiz Best Score"
+          "quiz_score": {
+            "type": "number",
+            "title": "Quiz Score"
+          },
+          "quiz_missed": {
+            "type": "integer",
+            "title": "Quiz Missed"
           },
           "quiz_attempts": {
             "type": "integer",
             "title": "Quiz Attempts"
           },
-          "quiz_passed": {
+          "quiz_mastered": {
             "type": "boolean",
-            "title": "Quiz Passed"
+            "title": "Quiz Mastered"
           },
           "lesson_md": {
             "anyOf": [
@@ -1215,9 +1212,10 @@
           "has_lesson",
           "lesson_style",
           "builds_on",
-          "quiz_best_score",
+          "quiz_score",
+          "quiz_missed",
           "quiz_attempts",
-          "quiz_passed",
+          "quiz_mastered",
           "lesson_md",
           "pack_slug"
         ],
@@ -1285,24 +1283,21 @@
             "type": "array",
             "title": "Builds On"
           },
-          "quiz_best_score": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quiz Best Score"
+          "quiz_score": {
+            "type": "number",
+            "title": "Quiz Score"
+          },
+          "quiz_missed": {
+            "type": "integer",
+            "title": "Quiz Missed"
           },
           "quiz_attempts": {
             "type": "integer",
             "title": "Quiz Attempts"
           },
-          "quiz_passed": {
+          "quiz_mastered": {
             "type": "boolean",
-            "title": "Quiz Passed"
+            "title": "Quiz Mastered"
           }
         },
         "type": "object",
@@ -1320,9 +1315,10 @@
           "has_lesson",
           "lesson_style",
           "builds_on",
-          "quiz_best_score",
+          "quiz_score",
+          "quiz_missed",
           "quiz_attempts",
-          "quiz_passed"
+          "quiz_mastered"
         ],
         "title": "DeckOut"
       },
@@ -1995,24 +1991,17 @@
             "type": "number",
             "title": "Score"
           },
-          "passed": {
-            "type": "boolean",
-            "title": "Passed"
-          },
           "missed_only": {
             "type": "boolean",
             "title": "Missed Only"
           },
-          "best_score": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Best Score"
+          "deck_score": {
+            "type": "number",
+            "title": "Deck Score"
+          },
+          "mastered": {
+            "type": "boolean",
+            "title": "Mastered"
           },
           "missed": {
             "items": {
@@ -2042,9 +2031,9 @@
           "answered",
           "correct",
           "score",
-          "passed",
           "missed_only",
-          "best_score",
+          "deck_score",
+          "mastered",
           "missed",
           "next_deck_id"
         ],

@@ -14,7 +14,7 @@ from app.content.loader import CardDef, PackDef, upsert_pack
 from app.core.db import SessionLocal
 from app.llm.tutor import DEFAULT_PERSONA, RULES, get_tutor_model, system_prompt
 from app.main import app
-from app.models import Pack, ProblemInstance, UserCardState
+from app.models import Card, Pack, ProblemInstance, UserCardState
 
 API = "/api/v1"
 SLUG = "test-cloud"
@@ -187,7 +187,8 @@ async def test_packs_listed_with_topic_fields(client: httpx.AsyncClient) -> None
     decks = (await _pack(client))["decks"]
     assert all(d["lesson_style"] == "lesson_quiz" and not d["locked"] for d in decks)
     assert decks[1]["builds_on"] == ["Networking"]
-    assert decks[0]["quiz_best_score"] is None and decks[0]["quiz_attempts"] == 0
+    assert decks[0]["quiz_score"] == 0 and decks[0]["quiz_attempts"] == 0
+    assert decks[0]["quiz_missed"] == 0 and not decks[0]["quiz_mastered"]
 
     detail = (await client.get(f"{API}/decks/{decks[0]['id']}")).json()
     assert detail["pack_slug"] == SLUG and detail["lesson_md"].startswith("## VPCs")
@@ -241,7 +242,7 @@ async def test_daily_new_limit_is_per_pack(client: httpx.AsyncClient) -> None:
 
 # ---------------------------------------------------------------- quiz
 @pytest.mark.usefixtures("cloud_pack")
-async def test_quiz_runs_easiest_first_and_records_a_pass(client: httpx.AsyncClient) -> None:
+async def test_quiz_runs_easiest_first_and_masters_the_deck(client: httpx.AsyncClient) -> None:
     deck = await _deck(client, "networking")
     s = await _start(client, mode="quiz", deck_ids=[deck["id"]])
     assert s["new_count"] == 4
@@ -278,12 +279,12 @@ async def test_quiz_runs_easiest_first_and_records_a_pass(client: httpx.AsyncCli
     summary = await _end(client, s["id"])
     quiz = summary["quiz"]
     assert quiz["total"] == 4 and quiz["correct"] == 4 and quiz["score"] == 1.0
-    assert quiz["passed"] and not quiz["missed_only"] and quiz["missed"] == []
-    assert quiz["best_score"] == 1.0
+    assert quiz["mastered"] and not quiz["missed_only"] and quiz["missed"] == []
+    assert quiz["deck_score"] == 1.0
     assert quiz["next_deck_id"] == (await _deck(client, "databases"))["id"]
 
     deck = await _deck(client, "networking")
-    assert deck["quiz_passed"] and deck["quiz_attempts"] == 1 and deck["quiz_best_score"] == 1.0
+    assert deck["quiz_mastered"] and deck["quiz_attempts"] == 1 and deck["quiz_score"] == 1.0
 
     # Ending twice doesn't count a second attempt.
     await _end(client, s["id"])
@@ -291,38 +292,45 @@ async def test_quiz_runs_easiest_first_and_records_a_pass(client: httpx.AsyncCli
 
 
 @pytest.mark.usefixtures("cloud_pack")
-async def test_quiz_schedules_first_attempt_only(client: httpx.AsyncClient) -> None:
+async def test_every_quiz_answer_is_scheduled(client: httpx.AsyncClient) -> None:
     deck = await _deck(client, "networking")
     s = await _start(client, mode="quiz", deck_ids=[deck["id"]])
     await _run_quiz(client, s["id"])
     await _end(client, s["id"])
 
-    async def states() -> dict[UUID, tuple[int, Any]]:
+    async def states() -> dict[str, UserCardState]:
         async with SessionLocal() as session:
-            rows = await session.scalars(select(UserCardState))
-            return {r.card_id: (r.reps, r.due) for r in rows}
+            rows = await session.execute(
+                select(Card.slug, UserCardState).join(Card, Card.id == UserCardState.card_id)
+            )
+            return {slug: st for slug, st in rows}
 
-    after_first = await states()
-    assert len(after_first) == 4  # every quiz card entered FSRS
+    first = await states()
+    assert len(first) == 4 and all(st.reps == 1 for st in first.values())
 
     s = await _start(client, mode="quiz", deck_ids=[deck["id"]])
     await _run_quiz(client, s["id"], wrong=frozenset({"Easy question"}))
     await _end(client, s["id"])
-    assert await states() == after_first  # the retake is practice only
+    second = await states()
+    assert all(st.reps == 2 for st in second.values())  # retakes count
+    assert second["easy-one"].lapses == first["easy-one"].lapses + 1  # the miss is real signal
+    assert second["easy-one"].due <= second["easy-two"].due
 
 
 @pytest.mark.usefixtures("cloud_pack")
-async def test_failed_quiz_and_missed_only_retake(client: httpx.AsyncClient) -> None:
+async def test_missed_only_retake_raises_the_deck_score(client: httpx.AsyncClient) -> None:
     deck = await _deck(client, "networking")
     s = await _start(client, mode="quiz", deck_ids=[deck["id"]])
     await _run_quiz(client, s["id"], wrong=frozenset({"Medium question"}))
     quiz = (await _end(client, s["id"]))["quiz"]
-    assert quiz["score"] == 0.75 and not quiz["passed"]
+    assert quiz["score"] == 0.75 and quiz["deck_score"] == 0.75 and not quiz["mastered"]
     [missed] = quiz["missed"]
     assert missed["prompt"] == "Medium question"
     assert missed["correct_answer"] == "Delta"  # authored correct = 3
     assert missed["your_answer"] != "Delta"
     assert missed["explanation_md"] == "Because of medium-one."
+    after = await _deck(client, "networking")
+    assert after["quiz_missed"] == 1 and not after["quiz_mastered"]
 
     retake = await _start(client, mode="quiz", deck_ids=[deck["id"]], missed_only=True)
     assert retake["new_count"] == 1
@@ -330,12 +338,12 @@ async def test_failed_quiz_and_missed_only_retake(client: httpx.AsyncClient) -> 
     assert [x["problem"]["prompt"] for x in seen] == ["Medium question"]
     quiz = (await _end(client, retake["id"]))["quiz"]
     assert quiz["missed_only"] and quiz["score"] == 1.0
-    assert not quiz["passed"]  # a subset never marks the deck passed
+    assert quiz["deck_score"] == 1.0 and quiz["mastered"]  # you know it now
     after = await _deck(client, "networking")
-    assert after["quiz_attempts"] == 1 and after["quiz_best_score"] == 0.75
-    assert not after["quiz_passed"]
+    assert after["quiz_score"] == 1.0 and after["quiz_mastered"]
+    assert after["quiz_missed"] == 0 and after["quiz_attempts"] == 2
 
-    # Nothing missed last time: nothing to retake.
+    # Nothing missed any more: nothing to retake.
     r = await client.post(
         f"{API}/sessions",
         json={"mode": "quiz", "deck_ids": [deck["id"]], "missed_only": True},
@@ -344,7 +352,18 @@ async def test_failed_quiz_and_missed_only_retake(client: httpx.AsyncClient) -> 
 
 
 @pytest.mark.usefixtures("cloud_pack")
-async def test_abandoned_quiz_is_not_recorded(client: httpx.AsyncClient) -> None:
+async def test_a_later_miss_lowers_the_deck_score(client: httpx.AsyncClient) -> None:
+    deck = await _deck(client, "networking")
+    for wrong in (frozenset[str](), frozenset({"Easy question", "Hard question"})):
+        s = await _start(client, mode="quiz", deck_ids=[deck["id"]])
+        await _run_quiz(client, s["id"], wrong=wrong)
+        quiz = (await _end(client, s["id"]))["quiz"]
+    assert quiz["deck_score"] == 0.5 and not quiz["mastered"]
+    assert (await _deck(client, "networking"))["quiz_missed"] == 2
+
+
+@pytest.mark.usefixtures("cloud_pack")
+async def test_abandoned_quiz_counts_the_answers_given(client: httpx.AsyncClient) -> None:
     deck = await _deck(client, "networking")
     s = await _start(client, mode="quiz", deck_ids=[deck["id"]])
     nxt = (await client.post(f"{API}/sessions/{s['id']}/next")).json()["problem"]
@@ -354,8 +373,10 @@ async def test_abandoned_quiz_is_not_recorded(client: httpx.AsyncClient) -> None
         json={"response": right, "latency_ms": 2000},
     )
     quiz = (await _end(client, s["id"]))["quiz"]
-    assert quiz["answered"] == 1 and quiz["score"] == 0.25 and not quiz["passed"]
-    assert (await _deck(client, "networking"))["quiz_attempts"] == 0
+    assert quiz["answered"] == 1 and quiz["score"] == 0.25
+    assert quiz["deck_score"] == 0.25 and not quiz["mastered"]
+    after = await _deck(client, "networking")
+    assert after["quiz_attempts"] == 1 and after["quiz_score"] == 0.25
 
 
 @pytest.mark.usefixtures("cloud_pack")

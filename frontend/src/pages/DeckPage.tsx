@@ -21,6 +21,7 @@ import { Markdown } from '@/components/Markdown'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { CardStats } from '@/features/stats/CardStats'
+import { quizStatus } from '@/features/study/quizStatus'
 
 export function DeckPage() {
   const { packSlug = '', deckId = '' } = useParams()
@@ -98,7 +99,7 @@ export function DeckPage() {
             >
               <ClipboardCheck /> {deck.quiz_attempts ? 'Retake quiz' : 'Start quiz'}
             </Button>
-            {deck.quiz_attempts > 0 && (deck.quiz_best_score ?? 0) < 1 ? (
+            {deck.quiz_missed > 0 ? (
               <Button
                 size="lg"
                 variant="secondary"
@@ -165,21 +166,18 @@ function MasteryProgress({ deck }: { deck: DeckDetailOut }) {
 }
 
 function QuizProgress({ deck }: { deck: DeckDetailOut }) {
-  const best = deck.quiz_best_score
   return (
     <div className="flex flex-col gap-2">
       <div className="text-muted-foreground flex items-center justify-between text-sm tabular-nums">
         <span className="flex items-center gap-1.5">
-          {deck.quiz_passed && <CircleCheck className="size-4 text-emerald-400" />}
-          {best == null
-            ? 'Quiz not taken yet'
-            : `${deck.quiz_passed ? 'Mastered · ' : ''}best ${Math.round(best * 100)}%`}
+          {deck.quiz_mastered && <CircleCheck className="size-4 text-emerald-400" />}
+          {deck.quiz_attempts === 0 ? 'Quiz not taken yet' : quizStatus(deck)}
         </span>
         <span>
           {deck.card_count} questions · {deck.due_count} due
         </span>
       </div>
-      <Progress value={(best ?? 0) * 100} />
+      <Progress value={deck.quiz_score * 100} />
     </div>
   )
 }

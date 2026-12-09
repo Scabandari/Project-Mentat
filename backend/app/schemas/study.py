@@ -44,9 +44,11 @@ class DeckOut(BaseModel):
     has_lesson: bool
     lesson_style: LessonStyle
     builds_on: list[str]  # names of soft-prerequisite decks (hint only)
-    quiz_best_score: float | None  # 0-1, best full-deck quiz; None = never completed
-    quiz_attempts: int
-    quiz_passed: bool  # best score ≥ QUIZ_PASS ("Mastered" badge); gates nothing
+    # Lesson quiz: share of the deck's questions whose latest quiz answer was right (0-1).
+    quiz_score: float
+    quiz_missed: int  # questions whose latest quiz answer was wrong ("Missed only" retake)
+    quiz_attempts: int  # quiz sessions with at least one answer
+    quiz_mastered: bool  # quiz_score ≥ QUIZ_PASS; gates nothing
 
 
 class PackOut(BaseModel):
@@ -212,10 +214,10 @@ class QuizResultOut(BaseModel):
     total: int
     answered: int
     correct: int
-    score: float  # correct / total
-    passed: bool  # score ≥ QUIZ_PASS and every question answered
+    score: float  # this session: correct / total
     missed_only: bool
-    best_score: float | None  # best full-deck score so far, after this attempt
+    deck_score: float  # the deck after this session: latest answer per question
+    mastered: bool  # deck_score ≥ QUIZ_PASS
     missed: list[MissedQuestion]
     next_deck_id: UUID | None  # next deck in the pack's suggested order
 
