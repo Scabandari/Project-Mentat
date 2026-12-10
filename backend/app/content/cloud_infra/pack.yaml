@@ -1,0 +1,1869 @@
+# Generated from a builder, then reviewed. Correct answers are listed first (`correct: 0`);
+# the app shuffles choices for every question it serves.
+slug: cloud-infra
+name: 'Cloud Architecture: AWS + Terraform'
+description: 'Build one system end to end: files land in S3, Lambda records their metadata in DynamoDB,
+  all provisioned with Terraform.'
+version: 1
+tagline: AWS and Terraform, one system at a time.
+unlock: open
+lesson_style: lesson_quiz
+tutor_prompt: |
+  You are a senior cloud engineer explaining AWS and Terraform to an experienced software
+  developer who is new to infrastructure. You are given a multiple-choice question, the
+  student's answer, the correct answer, and an explanation. Re-explain why the correct
+  answer is right in a different way: a concrete failure you'd see in production, a
+  minimal Terraform snippet, or the rule of thumb a senior engineer uses. Never add AWS
+  limits, prices or version numbers that aren't in the question or explanation.
+decks:
+- slug: terraform-foundations
+  section: 0
+  name: Terraform foundations
+  description: init, plan, apply, state, references and repeating resources.
+  lesson_md: |
+    ## The loop
+
+    Terraform turns `.tf` files into real infrastructure in three steps:
+
+    1. **`terraform init`** downloads the providers (e.g. `hashicorp/aws`) and sets up the backend where state lives.
+    2. **`terraform plan`** compares your configuration with **state** and the real world, and prints what it *would* change. Nothing is touched.
+    3. **`terraform apply`** makes those changes and updates state.
+
+    ## State
+
+    State is Terraform's map from `aws_s3_bucket.uploads` in your code to the real bucket in AWS. Without it, Terraform can't tell "create" from "already exists". Teams keep it in a **remote backend** (S3) with **locking**, so two people can't apply at once.
+
+    ## Resources, references and dependencies
+
+    ```hcl
+    resource "aws_s3_bucket" "uploads" {
+      bucket = "acme-uploads"
+    }
+
+    resource "aws_s3_bucket_versioning" "uploads" {
+      bucket = aws_s3_bucket.uploads.id   # a reference
+      versioning_configuration { status = "Enabled" }
+    }
+    ```
+
+    A **reference** (`<type>.<name>.<attribute>`) both passes a value and creates an **implicit dependency**: Terraform builds the bucket first. `depends_on` is only for dependencies Terraform can't see through references, and is a last resort.
+
+    ## Inputs, outputs, lookups
+
+    - **Variables** (`var.env`) parameterize a configuration.
+    - **Outputs** expose values like a bucket name to the CLI or to other configurations.
+    - **Data sources** (`data "aws_availability_zones" "available" {}`) *read* existing information without managing it.
+
+    ## Many copies: `count` vs `for_each`
+
+    `count = 2` makes instances `[0]` and `[1]`, identified by position. `for_each` takes a **map or set** (wrap lists in `toset()`) and identifies each instance by key, e.g. `["us-east-1a"]`. Prefer `for_each` when instances differ in a meaningful way: keys stay stable when the collection changes.
+  builds_on: []
+  reviewed: '2026-12-09'
+  cards:
+  - slug: plan-does
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      What does `terraform plan` do?
+    choices:
+    - Shows the changes Terraform would make to match the configuration, without making them
+    - Applies the configuration to your AWS account
+    - Downloads the providers the configuration needs
+    - Rewrites `.tf` files into canonical formatting
+    correct: 0
+    back_md: |
+      `plan` is a dry run: it compares configuration, state and real infrastructure, and prints creates, updates and destroys. `init` downloads providers, `apply` makes changes and `fmt` formats code.
+    source: https://developer.hashicorp.com/terraform/cli/commands/plan
+  - slug: init-does
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      You clone a Terraform repo for the first time. Which command must run before `plan`?
+    choices:
+    - '`terraform init`'
+    - '`terraform apply`'
+    - '`terraform validate`'
+    - '`terraform refresh`'
+    correct: 0
+    back_md: |
+      `init` installs the providers and configures the backend where state lives. `plan` can't run without them.
+    source: https://developer.hashicorp.com/terraform/cli/commands/init
+  - slug: state-purpose
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      What is Terraform state for?
+    choices:
+    - Mapping resources in your code to the real objects they manage
+    - Storing your AWS credentials between runs
+    - Caching provider plugin binaries
+    - Keeping a log of every past `apply`
+    correct: 0
+    back_md: |
+      State records which real object (bucket, role, subnet) each resource address manages, plus its attributes. That's how Terraform knows whether to create, update or leave something alone. Credentials and plugins live elsewhere.
+    source: https://developer.hashicorp.com/terraform/language/state
+  - slug: reference-syntax
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      How do you pass the bucket name of `resource "aws_s3_bucket" "uploads"` to another resource?
+    choices:
+    - '`aws_s3_bucket.uploads.id`'
+    - '`var.aws_s3_bucket.uploads.id`'
+    - '`resource.uploads.id`'
+    - '`data.aws_s3_bucket.uploads.id`'
+    correct: 0
+    back_md: |
+      Managed resources are referenced as `<type>.<name>.<attribute>`. `var.` is for input variables and `data.` for data sources. For `aws_s3_bucket`, `id` is the bucket name.
+    source: https://developer.hashicorp.com/terraform/language/expressions/references
+  - slug: outputs-purpose
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      What is an `output` block for?
+    choices:
+    - Exposing a value, such as a bucket name, to the CLI or to other configurations
+    - Writing a resource's attributes to a local file
+    - Declaring a value the user must supply at plan time
+    - Forcing a resource to be created last
+    correct: 0
+    back_md: |
+      Outputs publish values after apply, for humans or for other configurations to consume. Values the user supplies are input variables.
+    source: https://developer.hashicorp.com/terraform/language/values/outputs
+  - slug: implicit-dependency
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      `aws_lambda_function.processor` sets `role = aws_iam_role.exec.arn`. Nothing else links them. In what order does Terraform create them?
+    choices:
+    - The role first, because the reference creates an implicit dependency
+    - In parallel, because there's no `depends_on`
+    - In the order they appear in the file
+    - Alphabetically by resource type
+    correct: 0
+    back_md: |
+      Any reference to another resource's attribute is a dependency edge, so the role is created first. `depends_on` isn't needed here.
+    source: https://developer.hashicorp.com/terraform/language/meta-arguments/depends_on
+  - slug: foreach-list
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      `for_each = var.azs`, where `var.azs` is a `list(string)`, fails to plan. What's the fix?
+    choices:
+    - '`for_each = toset(var.azs)`'
+    - '`count = var.azs`'
+    - '`for_each = var.azs[*]`'
+    - Add `depends_on = [var.azs]`
+    correct: 0
+    back_md: |
+      `for_each` accepts a map or a set of strings. It doesn't convert lists for you, so wrap the list in `toset()`.
+    source: https://developer.hashicorp.com/terraform/language/meta-arguments/for_each
+  - slug: depends-on-when
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      When is `depends_on` the right tool?
+    choices:
+    - When a resource relies on another's behavior but doesn't reference any of its attributes
+    - Whenever one resource uses another resource's ID
+    - On every resource, to make the apply order explicit
+    - To make Terraform run independent resources in parallel
+    correct: 0
+    back_md: |
+      References already order resources. `depends_on` covers hidden dependencies, like a permission that must exist before a service validates it. Terraform's docs call it a last resort because it makes plans more conservative.
+    source: https://developer.hashicorp.com/terraform/language/meta-arguments/depends_on
+  - slug: data-source
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      What does `data "aws_availability_zones" "available" {}` do?
+    choices:
+    - Reads the Region's available AZs without creating or managing anything
+    - Creates new availability zones in the account
+    - Pins the configuration to a fixed list of AZs forever
+    - Imports existing subnets into state
+    correct: 0
+    back_md: |
+      Data sources read information from outside the configuration. They're often used to spread subnets across whatever AZs the Region offers.
+    source: https://developer.hashicorp.com/terraform/language/data-sources
+  - slug: count-index-shift
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      Subnets use `count = length(var.azs)` with `availability_zone = var.azs[count.index]`. You remove the first AZ from the list. What does the plan show?
+    choices:
+    - The remaining subnets shift index, so Terraform wants to replace them
+    - Only the subnet in the removed AZ is destroyed
+    - Nothing changes until you run `terraform init` again
+    - Terraform refuses to remove an availability zone
+    correct: 0
+    back_md: |
+      `count` instances are identified by position. Remove item 0 and the old `[1]` becomes `[0]` with a different AZ, so it must be replaced. `for_each = toset(var.azs)` keys instances by AZ name, so only the removed one goes.
+    source: https://developer.hashicorp.com/terraform/language/meta-arguments/count
+  - slug: s3-backend-locking
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      Your team keeps state in an S3 backend. Two engineers applied at the same time and state got corrupted. In current Terraform, what's the recommended fix?
+    choices:
+    - Set `use_lockfile = true` in the S3 backend so Terraform writes a lock file beside the state
+    - Add a DynamoDB table with `dynamodb_table`, the only way to lock S3 state
+    - Enable versioning on the state bucket, which prevents concurrent writes
+    - Switch to local state, which is always locked
+    correct: 0
+    back_md: |
+      The S3 backend can lock natively with a `.tflock` object when `use_lockfile = true`. DynamoDB-based locking still works but is deprecated. Bucket versioning helps you recover a bad state file, but doesn't prevent concurrent writes.
+    source: https://developer.hashicorp.com/terraform/language/backend/s3
+  - slug: count-same-cidr
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 90000
+    front_md: |
+      This fails on apply. Why?
+
+      ```hcl
+      resource "aws_subnet" "private" {
+        count      = 2
+        vpc_id     = aws_vpc.main.id
+        cidr_block = "10.0.1.0/24"
+      }
+      ```
+    choices:
+    - Both instances request the same CIDR block, and subnets in a VPC can't overlap
+    - '`count` can''t be used on `aws_subnet`'
+    - '`vpc_id` must be wrapped in `depends_on`'
+    - A /24 is too small to be a subnet
+    correct: 0
+    back_md: |
+      Every instance gets identical arguments unless you vary them. Derive a distinct block per instance, e.g. `cidr_block = cidrsubnet(aws_vpc.main.cidr_block, 8, count.index + 1)`.
+    source: https://developer.hashicorp.com/terraform/language/functions/cidrsubnet
+- slug: iam-essentials
+  section: 1
+  name: IAM essentials
+  description: Roles, trust vs permission policies, resource policies and least privilege.
+  lesson_md: |
+    ## Who can do what
+
+    Every AWS API call is checked against **policies**: JSON documents that allow or deny actions (`s3:GetObject`) on resources (an ARN), optionally under conditions.
+
+    - **Default deny.** If nothing allows an action, it's denied.
+    - **Explicit deny wins.** A `Deny` anywhere overrides any `Allow`.
+    - **Same account:** an allow in *either* the caller's identity-based policy *or* the resource's resource-based policy is enough.
+
+    ## Roles, not keys
+
+    A **role** has no long-term password or access keys. Something **assumes** it and gets temporary credentials. A role has two policies with different jobs:
+
+    | Policy | Answers | Example |
+    |---|---|---|
+    | **Trust policy** | *Who* may assume the role | `lambda.amazonaws.com` |
+    | **Permission policies** | *What* the role may do | `s3:GetObject` on one prefix |
+
+    A Lambda function runs as its **execution role**. The AWS managed policy `AWSLambdaBasicExecutionRole` lets it write logs to CloudWatch.
+
+    ## Identity-based vs resource-based
+
+    - **Identity-based** policies attach to users, groups and roles: "this role may read that bucket".
+    - **Resource-based** policies attach to the resource: an S3 **bucket policy**, or a Lambda function's policy saying "S3 may invoke me".
+
+    ## Least privilege, concretely
+
+    Grant only the actions and resources the job needs:
+
+    ```json
+    {
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::acme-uploads/incoming/*"
+    }
+    ```
+
+    Watch the resource level: object actions like `s3:GetObject` match **object** ARNs (`bucket/key`), while bucket actions like `s3:ListBucket` match the **bucket** ARN.
+  builds_on: []
+  reviewed: '2026-12-09'
+  cards:
+  - slug: role-vs-user
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      What makes an IAM role different from an IAM user?
+    choices:
+    - A role has no long-term credentials; whoever assumes it gets temporary ones
+    - A role can only be used by people, never by services
+    - A role always has administrator permissions
+    - A role's permissions can't be changed after creation
+    correct: 0
+    back_md: |
+      Roles are assumed. AWS issues short-lived credentials to the assumer, such as a Lambda function. Users can have long-term passwords and access keys.
+    source: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles.html
+  - slug: trust-vs-permission
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      On an IAM role, what does the **trust policy** decide?
+    choices:
+    - Who is allowed to assume the role
+    - Which AWS actions the role can perform
+    - Which Region the role can be used in
+    - How long the role's permissions last before expiring
+    correct: 0
+    back_md: |
+      The trust policy names the principals that may assume the role. Permission policies say what the role can do once assumed.
+    source: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles.html
+  - slug: default-deny
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      A role has no policy that mentions `dynamodb:PutItem`. What happens when it calls PutItem?
+    choices:
+    - 'Denied: anything not explicitly allowed is denied by default'
+    - Allowed, because nothing denies it
+    - Allowed in the same account, denied cross-account
+    - Allowed only for tables the role created
+    correct: 0
+    back_md: |
+      IAM starts from deny. An action needs an applicable allow, and no explicit deny, to succeed.
+    source: https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html
+  - slug: least-privilege
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      What does least privilege mean in practice?
+    choices:
+    - Granting only the actions and resources a task needs
+    - Giving every service its own AWS account
+    - Using managed policies instead of custom ones
+    - Rotating access keys every 90 days
+    correct: 0
+    back_md: |
+      Scope permissions down to the specific actions and ARNs the workload uses, and nothing else.
+    source: https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html
+  - slug: lambda-trust-principal
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      Which principal must a Lambda execution role's trust policy allow?
+    choices:
+    - '`lambda.amazonaws.com`'
+    - '`s3.amazonaws.com`'
+    - '`iam.amazonaws.com`'
+    - The account root user
+    correct: 0
+    back_md: |
+      Lambda assumes the execution role to run your code, so the trust policy must allow the Lambda service principal.
+    source: https://docs.aws.amazon.com/lambda/latest/dg/lambda-intro-execution-role.html
+  - slug: explicit-deny-wins
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      A role has `AdministratorAccess`. The bucket policy explicitly denies `s3:DeleteObject` for every principal. Can the role delete an object?
+    choices:
+    - 'No: an explicit deny overrides any allow'
+    - 'Yes: identity policies take priority over bucket policies'
+    - 'Yes: AdministratorAccess bypasses resource policies'
+    - Only if the request comes from the S3 console
+    correct: 0
+    back_md: |
+      An explicit deny in any applicable policy beats every allow, administrator included.
+    source: https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html
+  - slug: same-account-either
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      Same account. A bucket policy allows `s3:GetObject` to role R. R's own policies don't mention S3. Can R read objects?
+    choices:
+    - 'Yes: within one account, an allow in either the identity or the resource policy is enough'
+    - 'No: the role''s own policy must also allow it'
+    - 'No: bucket policies only apply to other accounts'
+    - Only through the S3 console
+    correct: 0
+    back_md: |
+      For same-account access, AWS allows the action if an identity-based policy, a resource-based policy, or both allow it, and nothing explicitly denies it.
+    source: https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html
+  - slug: resource-based-example
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      Which of these is a **resource-based** policy?
+    choices:
+    - An S3 bucket policy
+    - A customer managed policy attached to a role
+    - An inline policy on an IAM user
+    - A permissions boundary
+    correct: 0
+    back_md: |
+      Resource-based policies attach to the resource and name who may access it. Bucket policies and Lambda function policies are the two you'll use in this pack.
+    source: https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_identity-vs-resource.html
+  - slug: object-arn-scope
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      The processor should read objects under `incoming/` in bucket `acme-uploads`, and nothing else. Which `Resource` fits `s3:GetObject`?
+    choices:
+    - '`arn:aws:s3:::acme-uploads/incoming/*`'
+    - '`arn:aws:s3:::acme-uploads`'
+    - '`arn:aws:s3:::*`'
+    - '`arn:aws:s3:::acme-uploads/incoming`'
+    correct: 0
+    back_md: |
+      `GetObject` acts on objects, so the ARN must include a key pattern. The bare bucket ARN matches no objects, and `incoming` without `/*` matches only an object literally named `incoming`.
+    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-with-s3-policy-actions.html
+  - slug: logs-missing
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      A Lambda function runs (S3 shows it processed files) but there are no logs in CloudWatch. What's the most likely cause?
+    choices:
+    - The execution role lacks CloudWatch Logs permissions, e.g. `AWSLambdaBasicExecutionRole`
+    - CloudWatch Logs must be enabled per Region first
+    - Lambda only logs when the function fails
+    - The function's trust policy doesn't include `logs.amazonaws.com`
+    correct: 0
+    back_md: |
+      Lambda writes logs using the function's own execution role. Without `logs:CreateLogStream` and `logs:PutLogEvents` (included in `AWSLambdaBasicExecutionRole`), the code runs but logging fails.
+    source: https://docs.aws.amazon.com/lambda/latest/dg/lambda-intro-execution-role.html
+  - slug: listbucket-arn
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 90000
+    front_md: |
+      The processor's policy:
+
+      ```json
+      {
+        "Effect": "Allow",
+        "Action": ["s3:GetObject", "s3:ListBucket"],
+        "Resource": "arn:aws:s3:::acme-uploads/*"
+      }
+      ```
+
+      `GetObject` works, but listing the bucket returns AccessDenied. Why?
+    choices:
+    - '`s3:ListBucket` is a bucket-level action, so it needs the bucket ARN `arn:aws:s3:::acme-uploads`'
+    - '`ListBucket` needs an explicit Deny on every other bucket'
+    - Listing always needs `s3:*`
+    - The policy must use `NotResource` for list actions
+    correct: 0
+    back_md: |
+      S3 actions apply to different resource types. Object actions match `bucket/key` ARNs; `ListBucket` matches the bucket itself. Use two statements, or list both ARNs.
+    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-with-s3-policy-actions.html
+  - slug: scoped-exec-role
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      The Lambda needs to read from S3 and write to DynamoDB. Which design is least privilege?
+    choices:
+    - One execution role allowing `s3:GetObject` on the upload prefix and `dynamodb:PutItem` on the one
+      table
+    - One role with `AmazonS3FullAccess` and `AmazonDynamoDBFullAccess`
+    - Store an IAM user's access keys in environment variables
+    - Give the role `AdministratorAccess` and limit it with a bucket policy
+    correct: 0
+    back_md: |
+      Grant the exact actions on the exact ARNs. Managed full-access policies cover every bucket and table in the account, and long-term keys in env vars are what roles exist to avoid.
+    source: https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html
+- slug: vpc-networking
+  section: 2
+  name: VPC and subnets
+  description: CIDRs, AZs, public vs private, NAT, security groups vs NACLs, gateway endpoints.
+  lesson_md: |
+    ## The shape
+
+    A **VPC** is your private network in one Region, with a CIDR range like `10.0.0.0/16`. You carve it into **subnets**. Each subnet lives in **exactly one Availability Zone**, so high availability means a subnet per AZ.
+
+    AWS reserves **5 addresses** in every subnet (network, router, DNS, one for future use, broadcast). A `/24` gives 256 addresses, 251 usable.
+
+    ## Public vs private is a routing decision
+
+    A **route table** decides where traffic goes. A subnet is **public** when its route table sends `0.0.0.0/0` to an **internet gateway**. A **private** subnet has no such route.
+
+    Private resources that need to reach out (package updates, third-party APIs) use a **NAT gateway**, and the private route table sends `0.0.0.0/0` to it. A standard (**zonal**) NAT gateway sits in a public subnet in one AZ; a **regional** NAT gateway spans AZs automatically and needs no public subnet. Both are charged **per hour and per GB processed**.
+
+    ## Two firewalls
+
+    | | Security group | Network ACL |
+    |---|---|---|
+    | Attached to | Network interfaces | Subnets |
+    | State | **Stateful**: replies are allowed automatically | **Stateless**: replies need their own rule |
+    | Rules | Allow only | Allow and deny, lowest number first |
+
+    Security groups can reference **other security groups** ("allow 443 from the ALB's group"), which keeps rules correct as IPs change.
+
+    ## Reaching AWS services privately
+
+    A Lambda or instance in a private subnet can't reach S3 or DynamoDB's public endpoints without a route out. A **gateway endpoint** fixes that for free: it adds a route for the service's prefix list to the route tables you choose. Gateway endpoints exist for exactly two services: **S3 and DynamoDB**. Everything else uses interface endpoints or NAT.
+
+    ```hcl
+    resource "aws_vpc_endpoint" "s3" {
+      vpc_id            = aws_vpc.main.id
+      service_name      = "com.amazonaws.us-east-1.s3"
+      vpc_endpoint_type = "Gateway"
+      route_table_ids   = [for rt in aws_route_table.private : rt.id]
+    }
+    ```
+  builds_on: []
+  reviewed: '2026-12-09'
+  cards:
+  - slug: subnet-one-az
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      How many Availability Zones can one subnet span?
+    choices:
+    - Exactly one
+    - Two, for redundancy
+    - All AZs in the Region
+    - As many as its route table lists
+    correct: 0
+    back_md: |
+      A subnet lives in a single AZ. For high availability you create a subnet in each AZ you use.
+    source: https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html
+  - slug: public-subnet-def
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      What makes a subnet **public**?
+    choices:
+    - Its route table sends internet-bound traffic (`0.0.0.0/0`) to an internet gateway
+    - It has a CIDR block outside 10.0.0.0/8
+    - Its security groups allow inbound traffic from anywhere
+    - It's the first subnet created in the VPC
+    correct: 0
+    back_md: |
+      Public vs private is about routing. Security groups and IP ranges don't decide it.
+    source: https://docs.aws.amazon.com/vpc/latest/userguide/VPC_Internet_Gateway.html
+  - slug: reserved-ips
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      How many IPv4 addresses does AWS reserve in every subnet?
+    choices:
+    - '5'
+    - '2'
+    - '1'
+    - '10'
+    correct: 0
+    back_md: |
+      The network address, the VPC router (+1), DNS (+2), one reserved for future use (+3), and the broadcast address.
+    source: https://docs.aws.amazon.com/vpc/latest/userguide/subnet-sizing.html
+  - slug: sg-stateful
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      Which statement about security groups is true?
+    choices:
+    - 'They''re stateful: if a request is allowed, its response is allowed automatically'
+    - 'They''re stateless: replies need a matching outbound rule'
+    - They apply to whole subnets
+    - They support explicit deny rules
+    correct: 0
+    back_md: |
+      Security groups track connections. Network ACLs are the stateless, subnet-level layer with deny rules.
+    source: https://docs.aws.amazon.com/vpc/latest/userguide/vpc-security-groups.html
+  - slug: nacl-order
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      How are network ACL rules evaluated?
+    choices:
+    - In order from the lowest rule number; the first match decides
+    - All rules are evaluated and the most permissive wins
+    - Deny rules first, then allow rules
+    - From the highest rule number down
+    correct: 0
+    back_md: |
+      NACL rules are numbered; evaluation stops at the first match. Leave gaps (10, 20, 30) so you can insert rules later.
+    source: https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html
+  - slug: usable-24
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      How many usable IPv4 addresses does a `/24` subnet give you?
+    choices:
+    - '251'
+    - '256'
+    - '254'
+    - '250'
+    correct: 0
+    back_md: |
+      256 total minus the 5 AWS reserves. 254 is the answer on a traditional network, where only the network and broadcast addresses are reserved.
+    source: https://docs.aws.amazon.com/vpc/latest/userguide/subnet-sizing.html
+  - slug: nat-for-private
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      Instances in a private subnet need outbound internet access for OS updates, but must not be reachable from the internet. What do you add?
+    choices:
+    - A (zonal) NAT gateway in a public subnet, and a `0.0.0.0/0` route to it from the private route table
+    - An internet gateway route in the private route table
+    - A public IP on each instance
+    - A gateway endpoint for the internet
+    correct: 0
+    back_md: |
+      NAT allows outbound connections and their replies, but not inbound connections. An internet gateway route would make the subnet public.
+    source: https://docs.aws.amazon.com/vpc/latest/userguide/vpc-nat-gateway.html
+  - slug: sg-reply
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      A security group allows inbound TCP 443 from anywhere and has **no** outbound rules. Do HTTPS clients get responses?
+    choices:
+    - Yes, because security groups are stateful
+    - No, an outbound rule for 443 is needed
+    - No, an outbound rule for ports 1024-65535 is needed
+    - Only if the subnet's NACL allows it, regardless of the security group
+    correct: 0
+    back_md: |
+      Responses to allowed inbound connections pass automatically. The NACL still has its say, but that's a separate layer: the security group alone doesn't block them.
+    source: https://docs.aws.amazon.com/vpc/latest/userguide/vpc-security-groups.html
+  - slug: nacl-ephemeral
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      A custom NACL allows inbound TCP 443 and outbound TCP 443 only. Clients connect but never receive responses. Why?
+    choices:
+    - NACLs are stateless; responses go to the client's ephemeral port, so outbound needs those ports
+      (commonly 1024-65535)
+    - NACLs block all responses unless a security group allows them
+    - Outbound 443 must be rule number 1
+    - NACLs can only have one outbound rule
+    correct: 0
+    back_md: |
+      A response leaves from port 443 to the client's ephemeral port. A stateless NACL needs an outbound rule allowing that range.
+    source: https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html
+  - slug: gateway-endpoint-services
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      Which services support **gateway** VPC endpoints?
+    choices:
+    - S3 and DynamoDB only
+    - Every AWS service
+    - S3, DynamoDB and Lambda
+    - Only S3
+    correct: 0
+    back_md: |
+      Gateway endpoints are a routing feature for exactly these two services. Other services use interface endpoints, which run on PrivateLink.
+    source: https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-endpoints.html
+  - slug: sg-reference
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      Why reference a security group instead of an IP range in a rule (e.g. allow 443 from the load balancer's security group)?
+    choices:
+    - It allows traffic from any network interface in that group, so the rule stays correct as IPs change
+    - It's the only way to allow HTTPS
+    - It makes the rule apply to the whole VPC
+    - It turns the security group stateless
+    correct: 0
+    back_md: |
+      Instances, containers and Lambda network interfaces come and go with new IPs. Group membership is a stable identity.
+    source: https://docs.aws.amazon.com/vpc/latest/userguide/vpc-security-groups.html
+  - slug: lambda-private-timeout
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      A Lambda function was moved into private subnets with no NAT gateway. Calls to S3 and DynamoDB now time out. What's the cheapest fix that keeps it private?
+    choices:
+    - Add gateway endpoints for S3 and DynamoDB, associated with the private subnets' route tables
+    - Move the function to a public subnet
+    - Add a NAT gateway in each AZ
+    - Raise the function's timeout
+    correct: 0
+    back_md: |
+      Gateway endpoints for S3 and DynamoDB carry no additional charge and keep traffic off the internet. A public subnet doesn't give a VPC-attached Lambda internet access. NAT works but is billed per hour and per GB.
+    source: https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-endpoints.html
+  - slug: nat-single-az
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      Private subnets in AZs a and b both route `0.0.0.0/0` to a single **zonal** NAT gateway in AZ a. What are the risks?
+    choices:
+    - If AZ a fails, AZ b loses outbound access too, and traffic from b crosses AZs
+    - 'None: NAT gateways automatically span every AZ'
+    - Instances in AZ b can't reach anything in the VPC
+    - The NAT gateway will reject traffic from a different AZ
+    correct: 0
+    back_md: |
+      A zonal NAT gateway lives in one AZ. For resilience, and to avoid cross-AZ data charges, run one per AZ and route each private subnet to its local one, or use a regional NAT gateway.
+    source: https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-pricing.html
+  - slug: endpoint-sg-egress
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      An S3 gateway endpoint is attached to the right route table, but a Lambda in that subnet still can't reach S3. Its security group's only outbound rule allows the VPC CIDR. What's wrong?
+    choices:
+    - S3 traffic goes to S3's public IP ranges, not the VPC CIDR; outbound must allow TCP 443 to the S3
+      prefix list
+    - Gateway endpoints need an inbound rule from S3
+    - Gateway endpoints only work with NAT
+    - The Lambda needs a public IP
+    correct: 0
+    back_md: |
+      The endpoint is a route, not a target inside your CIDR. The destination is still S3's addresses, so outbound rules must allow them, typically via the service's prefix list.
+    source: https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-endpoints.html
+  - slug: endpoint-wrong-rt
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 90000
+    front_md: |
+      The Lambda runs in the private subnets. Its calls to S3 still time out:
+
+      ```hcl
+      resource "aws_vpc_endpoint" "s3" {
+        vpc_id            = aws_vpc.main.id
+        service_name      = "com.amazonaws.us-east-1.s3"
+        vpc_endpoint_type = "Gateway"
+        route_table_ids   = [aws_route_table.public.id]
+      }
+      ```
+    choices:
+    - The endpoint is only associated with the public route table; the private subnets' route tables need
+      it
+    - '`vpc_endpoint_type` must be `Interface` for Lambda'
+    - Gateway endpoints need `private_dns_enabled = true`
+    - The service name must not include the Region
+    correct: 0
+    back_md: |
+      A gateway endpoint only adds routes to the route tables you associate. Subnets using other route tables never see it.
+    source: https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-endpoints.html
+- slug: s3-storage
+  section: 3
+  name: S3
+  description: Objects, large uploads, encryption, public access, versioning and events.
+  lesson_md: |
+    ## Buckets and objects
+
+    S3 stores **objects** (bytes plus metadata) under **keys** in a **bucket**. Keys look like paths (`incoming/2026/report.pdf`), but they're flat strings: "folders" are just prefixes. S3 has **strong read-after-write consistency**: once a write succeeds, reads return it.
+
+    ## Large files
+
+    A single `PutObject` maxes out at **5 GB**, and objects can be up to **48.8 TiB** (about 50 TB). AWS recommends **multipart upload** from about **100 MB**: parts upload in parallel and failed parts retry on their own. Parts of abandoned uploads are still billed until you abort them. A lifecycle rule with `AbortIncompleteMultipartUpload` cleans them up.
+
+    ## Safe defaults
+
+    - **Encryption:** since January 2023, every new object is encrypted with **SSE-S3** at no cost. Choose **SSE-KMS** to control the key; **S3 Bucket Keys** cut the KMS request cost.
+    - **Block Public Access (BPA):** four settings that override any policy or ACL granting public access. Set at the account and the bucket; the **most restrictive** combination wins.
+    - **Versioning:** keeps every version of an object. A plain delete adds a **delete marker** and older versions stay (and keep costing) until a lifecycle rule expires them.
+
+    ## Events
+
+    S3 can notify **SNS, SQS (standard, not FIFO), Lambda or EventBridge** when objects are created or removed. Filter by **prefix** and **suffix**, and by event type:
+
+    - `s3:ObjectCreated:Put`, `:Post`, `:Copy`, `:CompleteMultipartUpload`, or `s3:ObjectCreated:*` for all of them.
+
+    Notifications are delivered **at least once**, usually within seconds, so consumers must be **idempotent**.
+  builds_on:
+  - iam-essentials
+  reviewed: '2026-12-09'
+  cards:
+  - slug: default-encryption
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      You create a bucket and upload a file without specifying encryption. Is it encrypted at rest?
+    choices:
+    - Yes, with SSE-S3, applied to all new uploads by default
+    - No, encryption must be turned on per bucket
+    - Only if the bucket has versioning
+    - Yes, but only with a KMS key you create
+    correct: 0
+    back_md: |
+      Since January 5, 2023, S3 encrypts every new object with S3-managed keys (SSE-S3) at no extra cost. SSE-KMS is an option when you want to control the key.
+    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/default-bucket-encryption.html
+  - slug: bpa-purpose
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      What does S3 Block Public Access do?
+    choices:
+    - Overrides bucket policies and ACLs that would grant public access
+    - Encrypts objects so the public can't read them
+    - Blocks access from outside the VPC
+    - Requires MFA for every request
+    correct: 0
+    back_md: |
+      BPA is a guardrail on top of policies and ACLs. Even if someone writes a public bucket policy, BPA can refuse or neutralize it.
+    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html
+  - slug: versioning-purpose
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      What does turning on versioning give you?
+    choices:
+    - Every version of every object is kept, so overwrites and deletes can be recovered
+    - Automatic backups to another Region
+    - Faster reads of recent objects
+    - Locking objects so they can't be deleted
+    correct: 0
+    back_md: |
+      With versioning, an overwrite creates a new version and a delete adds a delete marker. Earlier versions remain until you remove them. Locking is a separate feature (Object Lock).
+    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/Versioning.html
+  - slug: multipart-threshold
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      From roughly what object size does AWS recommend multipart upload?
+    choices:
+    - 100 MB
+    - 5 MB
+    - 1 GB
+    - 5 GB
+    correct: 0
+    back_md: |
+      Multipart is a best practice from about 100 MB. It's required above 5 GB, the single-PUT maximum.
+    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpuoverview.html
+  - slug: consistency
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      Right after a successful PUT of a new object, a GET for the same key is issued. What does it return?
+    choices:
+    - 'The new object: S3 has strong read-after-write consistency'
+    - Possibly a 404 for a few seconds
+    - The object, but only from the same client
+    - An error until replication finishes
+    correct: 0
+    back_md: |
+      S3 is strongly consistent for reads after writes and deletes, including list operations.
+    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html#ConsistencyModel
+  - slug: bpa-most-restrictive
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      Block Public Access is on at the account level and off on one bucket. That bucket's policy grants public read. Is the bucket public?
+    choices:
+    - 'No: S3 applies the most restrictive combination of account and bucket settings'
+    - 'Yes: bucket settings override account settings'
+    - Yes, until the account setting propagates in 24 hours
+    - Only for objects uploaded after the policy
+    correct: 0
+    back_md: |
+      Account, bucket and access-point BPA settings combine. The most restrictive wins.
+    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html
+  - slug: events-at-least-once
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      How are S3 event notifications delivered?
+    choices:
+    - At least once, so the same event can arrive more than once
+    - Exactly once, in order
+    - At most once; some may be lost
+    - Exactly once, but only to Lambda
+    correct: 0
+    back_md: |
+      S3 designs notifications for at-least-once delivery. Handlers must tolerate duplicates.
+    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html
+  - slug: abort-mpu
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      Your storage bill includes parts of multipart uploads that clients started and never finished. How do you stop paying for them automatically?
+    choices:
+    - A lifecycle rule with `AbortIncompleteMultipartUpload` after N days
+    - Turn on versioning
+    - Enable S3 Bucket Keys
+    - 'Nothing: incomplete uploads are free'
+    correct: 0
+    back_md: |
+      Uploaded parts are billed until the upload is completed or aborted. AWS recommends a lifecycle rule to abort stragglers.
+    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpuoverview.html
+  - slug: bucket-keys
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      A high-traffic bucket uses SSE-KMS and the KMS request bill is large. What reduces it?
+    choices:
+    - Enable S3 Bucket Keys
+    - Switch to SSE-C
+    - Turn on versioning
+    - Use a key in another Region
+    correct: 0
+    back_md: |
+      Bucket Keys let S3 reuse a bucket-level key and call KMS far less often.
+    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/default-bucket-encryption.html
+  - slug: fifo-not-supported
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      Which of these can **not** be a direct destination for an S3 event notification?
+    choices:
+    - An SQS FIFO queue
+    - A Lambda function
+    - An SNS topic
+    - An SQS standard queue
+    correct: 0
+    back_md: |
+      FIFO queues aren't supported directly. Route through EventBridge if you need one.
+    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html
+  - slug: single-put-limit
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      A client uploads a 20 GB file with a single `PutObject` call. What happens?
+    choices:
+    - 'It fails: a single PUT is limited to 5 GB, so this needs multipart upload'
+    - It succeeds, but slowly
+    - S3 splits it into parts automatically
+    - It succeeds only with Transfer Acceleration
+    correct: 0
+    back_md: |
+      One PUT can be at most 5 GB. Larger objects (up to 48.8 TiB) must use multipart upload. SDK high-level transfer helpers do this for you.
+    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/upload-objects.html
+  - slug: multipart-event-missed
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      The notification filter is `s3:ObjectCreated:Put` on prefix `incoming/`. Small files trigger the processor; large files uploaded with the SDK's transfer manager never do. Why?
+    choices:
+    - Large files arrive via multipart upload, which emits `ObjectCreated:CompleteMultipartUpload`, not
+      `Put`
+    - Lambda can't be triggered by objects over 5 GB
+    - Large files take too long, so the notification expires
+    - The prefix filter only matches objects under 100 MB
+    correct: 0
+    back_md: |
+      Each creation API has its own event type. Use `s3:ObjectCreated:*` to catch every way an object can be created.
+    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/notification-how-to-event-types-and-destinations.html
+  - slug: delete-marker
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      In a **versioned** bucket, you delete `report.pdf` without a version ID. What happens to storage costs?
+    choices:
+    - 'They don''t drop: S3 adds a delete marker and the previous versions remain'
+    - 'They drop immediately: the object is gone'
+    - They drop after 30 days automatically
+    - The delete fails in a versioned bucket
+    correct: 0
+    back_md: |
+      A simple delete in a versioned bucket only adds a delete marker (itself tiny). Use lifecycle rules to expire noncurrent versions, or delete specific version IDs.
+    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/DeleteMarker.html
+  - slug: same-bucket-loop
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      A Lambda processes every new object and writes a thumbnail back to the **same** bucket. The notification has no prefix filter. What happens?
+    choices:
+    - Each thumbnail triggers the function again, creating a recursive loop
+    - S3 ignores objects written by Lambda
+    - The thumbnail overwrites the original
+    - 'Nothing: notifications only fire for user uploads'
+    correct: 0
+    back_md: |
+      The function's own writes are new objects too. Lambda's recursive loop detection (on by default, with supported SDKs) stops the chain after about 16 invocations, but you still pay for them and the output is wrong. Use separate buckets, or filter the trigger to an input prefix such as `incoming/` and write output elsewhere.
+    source: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html
+- slug: lambda-functions
+  section: 4
+  name: Lambda
+  description: Execution roles, triggers, retries, concurrency, storage and VPC access.
+  lesson_md: |
+    ## The model
+
+    A Lambda function is code plus configuration (memory, timeout, environment variables, role). AWS runs it on demand and scales by running more copies in parallel. You pay per request and per GB-second.
+
+    - **Memory** also sets CPU: more memory, proportionally more CPU.
+    - **Timeout** defaults to **3 seconds**. Raise it for real work.
+    - **`/tmp`** is ephemeral storage: 512 MB by default, configurable up to 10 GB.
+    - Logs go to **CloudWatch Logs** (log group `/aws/lambda/<function>`), if the role allows it.
+
+    ## Two kinds of permission
+
+    1. The **execution role**: what the *function* can call (S3, DynamoDB, CloudWatch Logs).
+    2. The **resource-based policy**: who can *invoke* the function. S3 can't trigger it until this allows `s3.amazonaws.com`. In Terraform that's `aws_lambda_permission`.
+
+    ## How S3 invokes it
+
+    S3 invokes Lambda **asynchronously**: Lambda queues the event and returns immediately. If your function errors, Lambda **retries up to two more times**. Events that still fail can go to an **on-failure destination** (SQS, SNS, S3, another Lambda or EventBridge) instead of disappearing. Combined with S3's at-least-once delivery, your handler **will** see duplicates sometimes: make it idempotent.
+
+    ## Concurrency
+
+    Every function in a Region shares the account's concurrency (1,000 by default, adjustable). When a burst exceeds it, async events wait in the queue and are retried (for up to 6 hours by default) rather than lost.
+
+    ## In a VPC
+
+    Attach a function to a VPC only when it needs private resources. A VPC-attached function **loses internet access**, even in a public subnet, and reaches AWS services through **NAT or VPC endpoints**. Its role needs network-interface permissions (`AWSLambdaVPCAccessExecutionRole`).
+  builds_on:
+  - iam-essentials
+  - s3-storage
+  reviewed: '2026-12-09'
+  cards:
+  - slug: exec-role
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      What is a Lambda function's execution role?
+    choices:
+    - The IAM role the function assumes to call other AWS services
+    - The role a user needs to invoke the function
+    - The role S3 uses to deliver events
+    - A role that controls who can edit the function's code
+    correct: 0
+    back_md: |
+      Your code runs with the execution role's permissions. Who may *invoke* the function is a separate, resource-based policy.
+    source: https://docs.aws.amazon.com/lambda/latest/dg/lambda-intro-execution-role.html
+  - slug: s3-invokes-async
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      How does S3 invoke a Lambda function?
+    choices:
+    - 'Asynchronously: Lambda queues the event and S3 doesn''t wait for the result'
+    - Synchronously, waiting for the function to finish
+    - By polling the function every second
+    - Through an SQS queue S3 creates automatically
+    correct: 0
+    back_md: |
+      S3 is an asynchronous invoker. Lambda's async queue, retries and destinations all apply.
+    source: https://docs.aws.amazon.com/lambda/latest/dg/invocation-async.html
+  - slug: memory-cpu
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      You double a function's memory setting. What else changes?
+    choices:
+    - It gets proportionally more CPU
+    - Its timeout doubles
+    - Its `/tmp` storage doubles
+    - Nothing else
+    correct: 0
+    back_md: |
+      Lambda allocates CPU in proportion to memory (one vCPU-equivalent at 1,769 MB), so CPU-bound functions often finish faster.
+    source: https://docs.aws.amazon.com/lambda/latest/dg/configuration-memory.html
+  - slug: logs-where
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      Where do a Lambda function's `print`/console logs go by default?
+    choices:
+    - CloudWatch Logs, in the log group `/aws/lambda/<function-name>`
+    - An S3 bucket named after the function
+    - Nowhere unless X-Ray is enabled
+    - The Lambda console only, for 24 hours
+    correct: 0
+    back_md: |
+      Lambda ships stdout and stderr to CloudWatch Logs, provided the execution role can write there.
+    source: https://docs.aws.amazon.com/lambda/latest/dg/monitoring-cloudwatchlogs.html
+  - slug: default-timeout
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      A new function times out after 3 seconds when processing larger files. Why 3 seconds?
+    choices:
+    - That's Lambda's default timeout; raise it in the function configuration
+    - S3 invocations are capped at 3 seconds
+    - The memory setting limits runtime to 3 seconds
+    - It's the async queue's retry interval
+    correct: 0
+    back_md: |
+      New functions default to a 3-second timeout. Set it to what the work needs, with margin.
+    source: https://docs.aws.amazon.com/lambda/latest/dg/configuration-timeout.html
+  - slug: async-retries
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      An S3-triggered function throws an error. What does Lambda do by default?
+    choices:
+    - Retries the event up to two more times
+    - Drops the event immediately
+    - Retries forever until it succeeds
+    - Sends the event back to S3
+    correct: 0
+    back_md: |
+      Async invocations get up to two retries by default. Configure an on-failure destination to keep events that still fail.
+    source: https://docs.aws.amazon.com/lambda/latest/dg/invocation-retries.html
+  - slug: invoke-permission
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      What lets S3 invoke a function?
+    choices:
+    - The function's resource-based policy allowing `s3.amazonaws.com` (`aws_lambda_permission` in Terraform)
+    - The execution role's trust policy
+    - An S3 bucket policy granting `lambda:InvokeFunction`
+    - 'Nothing: S3 can invoke any function in the account'
+    correct: 0
+    back_md: |
+      Invoke rights live on the function's resource-based policy. The execution role governs what the function itself can call.
+    source: https://docs.aws.amazon.com/lambda/latest/dg/access-control-resource-based.html
+  - slug: vpc-public-subnet
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      You attach a function to a **public** subnet so it can call a third-party API. Does it get internet access?
+    choices:
+    - 'No: a VPC-attached function gets no public IP; it needs a NAT gateway route from a private subnet'
+    - 'Yes: public subnets route to the internet gateway'
+    - Yes, if its security group allows outbound 443
+    - Only for HTTPS traffic
+    correct: 0
+    back_md: |
+      Lambda's network interfaces never get public IPs, so the internet gateway can't serve them. Put the function in private subnets that route to a NAT gateway.
+    source: https://docs.aws.amazon.com/lambda/latest/dg/configuration-vpc.html
+  - slug: vpc-role
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      Attaching a function to a VPC fails with a permissions error about network interfaces. What does the execution role need?
+    choices:
+    - The `AWSLambdaVPCAccessExecutionRole` managed policy, or the equivalent EC2 network-interface actions
+    - '`AmazonVPCFullAccess`'
+    - A trust policy entry for `ec2.amazonaws.com`
+    - 'Nothing: Lambda manages VPC access with its own account'
+    correct: 0
+    back_md: |
+      Lambda creates and manages Hyperplane network interfaces in your subnets on the function's behalf, using the execution role's EC2 permissions (create, describe and delete network interfaces, describe subnets, assign and unassign private IPs), all included in `AWSLambdaVPCAccessExecutionRole`.
+    source: https://docs.aws.amazon.com/lambda/latest/dg/configuration-vpc.html
+  - slug: burst-concurrency
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      20,000 files land in a minute. Each invocation takes 10 seconds. What limits how many run at once?
+    choices:
+    - The Region's account concurrency quota (1,000 by default); excess async events wait and retry
+    - S3 only sends 100 events per second
+    - Lambda runs one invocation per function at a time
+    - 'Nothing: Lambda scales without limit'
+    correct: 0
+    back_md: |
+      That burst needs about 3,300 concurrent executions. All functions in a Region share the account's concurrency; throttled asynchronous events go back to the queue and are retried for up to 6 hours by default.
+    source: https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-error-handling.html
+  - slug: tmp-big-file
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      The function downloads a 2 GB object to `/tmp` and fails with 'No space left on device'. What's the fix?
+    choices:
+    - Raise ephemeral storage (configurable from 512 MB up to 10 GB), or stream the object instead
+    - Increase memory to 2 GB
+    - Use a longer timeout
+    - Write to `/var/task` instead
+    correct: 0
+    back_md: |
+      `/tmp` defaults to 512 MB and is configured separately from memory. Streaming avoids the disk altogether.
+    source: https://docs.aws.amazon.com/lambda/latest/dg/configuration-ephemeral-storage.html
+  - slug: missing-permission
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      The S3 trigger worked for weeks. After someone cleaned up the function's resource-based policy in the console, uploads land but the function never runs and has no logs. What's most likely missing?
+    choices:
+    - The resource-based policy statement allowing `s3.amazonaws.com` to invoke it (re-apply `aws_lambda_permission`)
+    - '`s3:GetObject` on the execution role'
+    - A VPC endpoint for Lambda
+    - '`depends_on` from the function to the bucket'
+    correct: 0
+    back_md: |
+      No logs means no invocation, so the problem is invoke rights, not what the code can do. S3 needs the function's resource-based policy to allow it.
+    source: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lambda_permission
+  - slug: duplicates
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      Occasionally the same upload is processed twice. Which design handles it?
+    choices:
+    - Make the handler idempotent, e.g. write metadata keyed by bucket and object key so a repeat overwrites
+      itself
+    - Set async retries to 0 so duplicates can't happen
+    - Use an SQS FIFO queue between S3 and Lambda
+    - Lower the function's concurrency to 1
+    correct: 0
+    back_md: |
+      S3 delivers at least once and Lambda retries on error. Turning retries off doesn't remove S3's duplicates and loses failed events. Idempotency handles both.
+    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html
+  - slug: poison-file
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      A corrupt file makes the function throw every time. After the retries, the event is gone and nobody notices. How do you keep it?
+    choices:
+    - Configure an on-failure destination (e.g. an SQS queue) for asynchronous invocations
+    - Raise the timeout to the maximum
+    - Increase reserved concurrency
+    - Enable versioning on the bucket
+    correct: 0
+    back_md: |
+      On-failure destinations capture the failed event plus error details, so you can alert, inspect and replay it.
+    source: https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-error-handling.html
+- slug: dynamodb-metadata
+  section: 5
+  name: DynamoDB
+  description: Keys, items, indexes and conditional writes for file metadata.
+  lesson_md: |
+    ## Tables, items, keys
+
+    DynamoDB stores **items** (sets of attributes) in **tables**. Every item is found by its **primary key**:
+
+    - **Partition key** only (`file_id`), or
+    - **Partition key + sort key** (`owner_id` + `uploaded_at`), where items sharing a partition key are stored sorted by the sort key.
+
+    An item can be at most **400 KB**, attribute names included.
+
+    ## Keep big things in S3
+
+    DynamoDB is for metadata, not files. Store the bytes in **S3** and the object's bucket and key in the item. There are **no transactions across S3 and DynamoDB**, so the application must handle one write succeeding and the other failing (for example, cleaning up orphaned objects).
+
+    ## Reading
+
+    - **Query**: all items for one partition key, optionally a sort-key range. Efficient.
+    - **Scan**: reads the entire table. Expensive; avoid on hot paths.
+    - A **global secondary index (GSI)** gives a second key to query by, such as `owner_id` + `uploaded_at` on a table keyed by `file_id`. GSI reads are **eventually consistent**.
+
+    ## Writing safely
+
+    A **condition expression** makes a write conditional: `attribute_not_exists(file_id)` refuses to overwrite an existing item. If the condition is false, the write is rejected.
+
+    ## Capacity and keys
+
+    - **On-demand** mode bills per request and suits unknown or spiky traffic. Provisioned mode suits steady, predictable load.
+    - Choose a **high-cardinality partition key**. If everything shares one key value (like today's date), one partition takes all the traffic.
+
+    ## Permissions
+
+    Table actions use the table ARN. Querying an index needs the index ARN too: `arn:aws:dynamodb:<region>:<account>:table/files/index/*`.
+  builds_on:
+  - iam-essentials
+  reviewed: '2026-12-09'
+  cards:
+  - slug: item-size
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      What's the maximum size of a single DynamoDB item?
+    choices:
+    - 400 KB, including attribute names
+    - 1 MB
+    - 64 KB
+    - Unlimited, billed per KB
+    correct: 0
+    back_md: |
+      400 KB covers attribute names and values. Anything bigger belongs in S3, with a pointer in the item.
+    source: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Constraints.html
+  - slug: primary-key-kinds
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      What can a DynamoDB primary key be?
+    choices:
+    - A partition key alone, or a partition key plus a sort key
+    - Any combination of up to five attributes
+    - An auto-incrementing number
+    - Only a single string attribute
+    correct: 0
+    back_md: |
+      Simple keys use a partition key. Composite keys add a sort key, which orders items within a partition and enables range queries.
+    source: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.CoreComponents.html
+  - slug: where-bytes
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      Where should a 2 GB video's bytes live in this design?
+    choices:
+    - In S3, with the bucket and key stored in a DynamoDB item
+    - In DynamoDB, split across 400 KB items
+    - In a DynamoDB binary attribute with compression
+    - In Lambda's `/tmp`
+    correct: 0
+    back_md: |
+      DynamoDB's own best-practice guide: store large values as S3 objects and keep the identifier in the item.
+    source: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-use-s3-too.html
+  - slug: on-demand
+    kind: static
+    answer_type: choice
+    difficulty: 1
+    target_ms: 25000
+    front_md: |
+      Traffic is unpredictable and spiky. Which capacity mode fits best?
+    choices:
+    - 'On-demand: pay per request, no capacity planning'
+    - Provisioned with a fixed low capacity
+    - Reserved capacity
+    - Provisioned, sized for the average
+    correct: 0
+    back_md: |
+      On-demand scales with traffic and bills per request. Provisioned (with auto scaling) can be cheaper for steady, predictable load.
+    source: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/on-demand-capacity-mode.html
+  - slug: no-overwrite
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      You must never overwrite an existing item with the same `file_id`. How?
+    choices:
+    - '`PutItem` with `ConditionExpression: attribute_not_exists(file_id)`'
+    - Use `UpdateItem` instead of `PutItem`
+    - Enable versioning on the table
+    - Read first, then write if it wasn't there
+    correct: 0
+    back_md: |
+      The condition is evaluated atomically with the write. Read-then-write has a race between the two calls.
+    source: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Expressions.ConditionExpressions.html
+  - slug: gsi-consistency
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      Which reads does a global secondary index support?
+    choices:
+    - Eventually consistent only
+    - Strongly consistent only
+    - Both, chosen per request
+    - Transactional reads only
+    correct: 0
+    back_md: |
+      GSIs are updated asynchronously from the base table. A just-written item may take a moment to appear in the index.
+    source: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html
+  - slug: query-vs-scan
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      Why prefer `Query` to `Scan`?
+    choices:
+    - Query reads only the items for one partition key; Scan reads the entire table
+    - Scan can't filter results
+    - Query is strongly consistent and Scan isn't
+    - Scan only works on indexes
+    correct: 0
+    back_md: |
+      Scans touch every item and consume capacity for all of them, even with a filter. Design keys so your access patterns are queries.
+    source: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Query.html
+  - slug: access-pattern-gsi
+    kind: static
+    answer_type: choice
+    difficulty: 2
+    target_ms: 40000
+    front_md: |
+      The `files` table is keyed by `file_id`. You need "all files for an owner, newest first". What do you add?
+    choices:
+    - A GSI with partition key `owner_id` and sort key `uploaded_at`
+    - A Scan with a filter on `owner_id`
+    - A second table copied by hand
+    - A sort key on `file_id`
+    correct: 0
+    back_md: |
+      A GSI provides a second key schema. Query it by `owner_id` with `ScanIndexForward=false` to get newest first.
+    source: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html
+  - slug: orphan-objects
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      Sometimes the file is in S3 but the Lambda crashed before writing the metadata item. Why can't you prevent this with a DynamoDB transaction?
+    choices:
+    - DynamoDB transactions don't span S3; the app must reconcile, e.g. retry the event or clean up orphans
+    - Transactions only work with provisioned capacity
+    - The Lambda would need a VPC endpoint for transactions
+    - 'You can: wrap the S3 PUT in `TransactWriteItems`'
+    correct: 0
+    back_md: |
+      DynamoDB's docs are explicit: no cross-service transactions with S3. Lean on Lambda retries and idempotent writes, and add a periodic reconciliation if gaps matter.
+    source: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-use-s3-too.html
+  - slug: hot-partition
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      The table's partition key is the upload date (`2026-12-09`). Under heavy load, writes are throttled while the table's overall capacity is barely used. Why?
+    choices:
+    - All of a day's writes share one partition key value, concentrating traffic on one partition
+    - Dates aren't allowed as partition keys
+    - On-demand tables can't exceed 100 writes per second
+    - Sort keys are required for high write rates
+    correct: 0
+    back_md: |
+      Throughput is spread by partition key. A low-cardinality key funnels traffic to a single partition. Use a high-cardinality key such as `file_id`, and use a GSI for date queries if needed.
+    source: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-design.html
+  - slug: item-growth
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      Each processing step appends results (including extracted text) to the file's item. Large files start failing with a size error. What's the fix?
+    choices:
+    - Write large results to S3 and store pointers, or split them into separate items
+    - Switch the table to on-demand
+    - Rename attributes to shorter names
+    - Add a GSI to hold the overflow
+    correct: 0
+    back_md: |
+      The 400 KB limit covers the whole item. Large or unbounded data belongs in S3 or in separate items under the same partition key.
+    source: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Constraints.html
+  - slug: index-arn
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 90000
+    front_md: |
+      The processor's role allows:
+
+      ```json
+      {
+        "Effect": "Allow",
+        "Action": ["dynamodb:PutItem", "dynamodb:Query"],
+        "Resource": "arn:aws:dynamodb:us-east-1:123456789012:table/files"
+      }
+      ```
+
+      Queries on the table work, but queries on the `by-owner` GSI are denied. Why?
+    choices:
+    - Index queries need the index ARN, e.g. `.../table/files/index/by-owner` or `.../table/files/index/*`
+    - GSIs can only be queried by the table owner
+    - '`dynamodb:Query` doesn''t apply to indexes; use `dynamodb:Scan`'
+    - The GSI must have its own IAM role
+    correct: 0
+    back_md: |
+      Indexes are separate resources in IAM. Add the index ARN to the statement.
+    source: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/iam-policy-specific-table-indexes.html
+- slug: capstone-uploads
+  section: 6
+  name: 'Capstone: uploads pipeline'
+  description: 'S3 to Lambda to DynamoDB, provisioned with Terraform: design, debugging and HCL.'
+  lesson_md: |
+    ## The system
+
+    Users upload large files to S3. A Lambda function records each file's metadata in DynamoDB so the app can list and search files without touching S3.
+
+    1. A client uploads to `s3://acme-uploads/incoming/<owner>/<name>`. Large files use **multipart upload**.
+    2. S3 sends **`s3:ObjectCreated:*`** events for the `incoming/` prefix to the **processor** Lambda (asynchronous, at least once).
+    3. The processor reads size and ETag from the event, calls **HeadObject** for content type and custom metadata (no download), and writes an item to the **`files`** table, keyed by `bucket/key` so duplicates overwrite themselves.
+    4. A GSI **`by-owner`** (`owner_id`, `uploaded_at`) serves "my files, newest first".
+    5. `s3:ObjectRemoved:*` events delete the matching item.
+
+    ## The glue
+
+    - **Execution role:** `s3:GetObject` on `acme-uploads/incoming/*`, `dynamodb:PutItem`/`DeleteItem` on the table, `sqs:SendMessage` on the failure queue, CloudWatch Logs.
+    - **Invoke permission:** `aws_lambda_permission` for `s3.amazonaws.com` with `source_arn` = the bucket's **ARN**.
+    - **Failure handling:** two automatic retries, then an **on-failure destination** (SQS) for inspection and replay.
+    - **Cost hygiene:** a lifecycle rule aborts incomplete multipart uploads.
+    - **Optional VPC:** if policy requires the function in private subnets, add **gateway endpoints** for S3 and DynamoDB on the private route tables. No NAT needed.
+
+    ```hcl
+    resource "aws_lambda_permission" "s3_invoke" {
+      statement_id  = "AllowS3Invoke"
+      action        = "lambda:InvokeFunction"
+      function_name = aws_lambda_function.processor.function_name
+      principal     = "s3.amazonaws.com"
+      source_arn    = aws_s3_bucket.uploads.arn
+    }
+
+    resource "aws_s3_bucket_notification" "uploads" {
+      bucket = aws_s3_bucket.uploads.id
+
+      lambda_function {
+        lambda_function_arn = aws_lambda_function.processor.arn
+        events              = ["s3:ObjectCreated:*"]
+        filter_prefix       = "incoming/"
+      }
+
+      depends_on = [aws_lambda_permission.s3_invoke]
+    }
+    ```
+
+    `depends_on` is legitimate here: S3 checks the invoke permission when the notification is created, but the notification doesn't reference the permission, so Terraform can't infer the order.
+  builds_on:
+  - terraform-foundations
+  - iam-essentials
+  - vpc-networking
+  - s3-storage
+  - lambda-functions
+  - dynamodb-metadata
+  reviewed: '2026-12-09'
+  cards:
+  - slug: cap-multipart
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      Small files show up in the `files` table; multi-GB uploads never do. The notification lists `events = ["s3:ObjectCreated:Put"]`. Fix?
+    choices:
+    - Use `s3:ObjectCreated:*` so multipart completions (`CompleteMultipartUpload`) also trigger
+    - Raise the Lambda timeout so large files finish
+    - Increase the function's memory to match the file size
+    - Add a suffix filter for large file types
+    correct: 0
+    back_md: |
+      Large uploads finish with CompleteMultipartUpload, a different event type. The function never ran for them, so timeouts and memory are beside the point.
+    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/notification-how-to-event-types-and-destinations.html
+  - slug: cap-source-arn
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 90000
+    front_md: |
+      `terraform apply` fails on this resource with an invalid-ARN error. What's wrong?
+
+      ```hcl
+      resource "aws_lambda_permission" "s3_invoke" {
+        action        = "lambda:InvokeFunction"
+        function_name = aws_lambda_function.processor.function_name
+        principal     = "s3.amazonaws.com"
+        source_arn    = aws_s3_bucket.uploads.id
+      }
+      ```
+    choices:
+    - '`source_arn` gets the bucket name (`.id`), not its ARN (`.arn`)'
+    - '`principal` must be `lambda.amazonaws.com`'
+    - '`function_name` must be the function''s ARN'
+    - '`aws_lambda_permission` needs a `depends_on` on the bucket'
+    correct: 0
+    back_md: |
+      For `aws_s3_bucket`, `id` is the bucket name. `source_arn` must be an ARN: the provider and Lambda's AddPermission API both reject anything else. Use `aws_s3_bucket.uploads.arn`.
+    source: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lambda_permission
+  - slug: cap-depends-on
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      `terraform apply` sometimes fails creating `aws_s3_bucket_notification` with "Unable to validate the following destination configurations", then succeeds on rerun. Fix?
+    choices:
+    - Add `depends_on = [aws_lambda_permission.s3_invoke]` to the notification
+    - Add `depends_on` from the function to the bucket
+    - Create the notification in a separate Terraform workspace
+    - Use `count = 1` on the notification
+    correct: 0
+    back_md: |
+      S3 validates that it may invoke the function when you create the notification. Nothing in the notification references the permission, so without `depends_on` Terraform may create them in either order.
+    source: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_notification
+  - slug: cap-no-download
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      The processor needs size, ETag and content type for a 30 GB file. What's the efficient approach?
+    choices:
+    - Take size and ETag from the event and call `HeadObject` for content type; never download the object
+    - Download the object to `/tmp` and inspect it
+    - Stream the whole object to compute its size
+    - Raise memory to 10 GB and read the object into memory
+    correct: 0
+    back_md: |
+      The S3 event already includes the key, size and ETag. HeadObject returns metadata without the body.
+    source: https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html
+  - slug: cap-idempotent-key
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      Duplicate S3 events arrive occasionally. Which item key makes duplicates harmless?
+    choices:
+    - A key derived from the object, e.g. `file_id = <bucket>/<key>`, so a repeat writes the same item
+    - A random UUID generated per invocation
+    - The Lambda request ID
+    - The current timestamp
+    correct: 0
+    back_md: |
+      With a deterministic key, processing twice overwrites the same item with the same data. Random or per-invocation keys turn every duplicate into an extra record.
+    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html
+  - slug: cap-least-privilege
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      Which execution-role permissions fit the processor?
+    choices:
+    - '`s3:GetObject` on `acme-uploads/incoming/*`, `dynamodb:PutItem` and `DeleteItem` on the `files`
+      table, `sqs:SendMessage` on the failure queue, and CloudWatch Logs'
+    - '`s3:*` and `dynamodb:*` on `*`, plus CloudWatch Logs'
+    - '`s3:GetObject` on `acme-uploads` (the bucket ARN) and `dynamodb:Query` on the table'
+    - '`AmazonS3ReadOnlyAccess` and `AmazonDynamoDBFullAccess`'
+    correct: 0
+    back_md: |
+      Exactly the actions it calls, on exactly the resources it touches. `HeadObject` is authorized by `s3:GetObject`. The bucket ARN alone matches no objects.
+    source: https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html
+  - slug: cap-loop
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      A new feature writes a JSON sidecar next to each upload, under `incoming/`. Lambda invocations spike and recursive-loop alerts appear. Why?
+    choices:
+    - Each sidecar is a new object under `incoming/`, which triggers the processor again
+    - Sidecars double the size of each upload
+    - DynamoDB throttles when items have sidecars
+    - S3 retries the notification for every JSON file
+    correct: 0
+    back_md: |
+      The trigger can't tell your output from user uploads. Loop detection stops each chain after about 16 invocations, but you still pay for them. Write derived objects to another prefix (e.g. `processed/`) or another bucket.
+    source: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html
+  - slug: cap-deletes
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      Users delete files in S3, but their rows stay in the `files` table. What keeps them in sync?
+    choices:
+    - Also send `s3:ObjectRemoved:*` events to the processor and delete the matching item
+    - A TTL attribute on every item
+    - S3 deletes DynamoDB items automatically when objects are removed
+    - Run a full table Scan after every upload
+    correct: 0
+    back_md: |
+      Removal is a separate event type. Subscribe to it and delete the item using the same deterministic key.
+    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/notification-how-to-event-types-and-destinations.html
+  - slug: cap-poison
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      A malformed file fails processing three times and its event vanishes. What should the design include?
+    choices:
+    - An on-failure destination (SQS) on the function's async config, with an alarm on that queue
+    - Unlimited async retries
+    - A bigger timeout so the parser can finish
+    - Versioning on the uploads bucket
+    correct: 0
+    back_md: |
+      After the initial attempt and two retries, the event is dropped unless a destination captures it. Alarm on the queue so a human looks.
+    source: https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-error-handling.html
+  - slug: cap-abandoned-mpu
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      Clients on flaky connections start multipart uploads and never finish. Storage costs creep up with no new objects listed. What do you add?
+    choices:
+    - A lifecycle rule on the bucket with `AbortIncompleteMultipartUpload`
+    - A Lambda that lists objects nightly and deletes small ones
+    - S3 Bucket Keys
+    - A smaller multipart part size
+    correct: 0
+    back_md: |
+      Unfinished uploads' parts don't appear as objects but are billed. A lifecycle rule aborts them after N days.
+    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpuoverview.html
+  - slug: cap-gsi-lag
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      Right after an upload completes, the app's "my files" list (a Query on the `by-owner` GSI) sometimes doesn't show the new file. Why?
+    choices:
+    - GSI reads are eventually consistent, and the item may be written seconds after the upload because
+      S3 notifies asynchronously
+    - DynamoDB rejects items written within a second of each other
+    - The GSI needs a strongly consistent read flag
+    - S3 hides objects for a minute after upload
+    correct: 0
+    back_md: |
+      Two async hops: S3 to Lambda (usually seconds), then base table to GSI. The UI should tolerate a short delay or show uploads it already knows about.
+    source: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html
+  - slug: cap-vpc-choice
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      The processor only talks to S3, DynamoDB and CloudWatch Logs. Should it be attached to a VPC?
+    choices:
+    - Not unless a policy requires it; it needs no private resources, and VPC attachment adds networking
+      to manage
+    - 'Yes: Lambda can''t reach DynamoDB outside a VPC'
+    - 'Yes: S3 events only reach functions in a VPC'
+    - Yes, in a public subnet, for faster S3 access
+    correct: 0
+    back_md: |
+      Functions outside a VPC can reach public AWS endpoints by default. Attach to a VPC when you need private resources or your org mandates it, and then use gateway endpoints.
+    source: https://docs.aws.amazon.com/lambda/latest/dg/configuration-vpc.html
+  - slug: cap-vpc-endpoints
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      Compliance requires the processor in private subnets. It must reach S3 and DynamoDB, with no NAT gateway. What's needed?
+    choices:
+    - Gateway endpoints for S3 and DynamoDB on the private route tables, security-group egress on 443
+      to their prefix lists (if egress is restricted), and the VPC access policy on the role
+    - An internet gateway route in the private subnets
+    - Interface endpoints are the only option for Lambda
+    - 'Nothing: AWS traffic bypasses the VPC automatically'
+    correct: 0
+    back_md: |
+      Both services have free gateway endpoints. The function's security group must allow the traffic out, and its role needs network-interface permissions to join the VPC. CloudWatch Logs has no gateway endpoint, so it needs an interface endpoint (or NAT) too.
+    source: https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-endpoints.html
+  - slug: cap-throttle-burst
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      A batch job uploads 20,000 files in a few minutes. Some metadata arrives late, but none is lost. What explains it?
+    choices:
+    - Lambda throttled at the concurrency limit; async events waited in the queue and were retried
+    - S3 dropped notifications over its rate limit and re-sent them
+    - DynamoDB buffered the writes
+    - Multipart uploads delay events by design
+    correct: 0
+    back_md: |
+      Throttled asynchronous events go back to the queue and are retried with backoff for up to 6 hours by default, so nothing is lost unless the backlog outlasts that. Reserved concurrency on the processor can protect other functions, or guarantee it capacity.
+    source: https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-error-handling.html
+  - slug: cap-orphans
+    kind: static
+    answer_type: choice
+    difficulty: 3
+    target_ms: 60000
+    front_md: |
+      Which failure can still leave an object with no metadata item, even with retries and an on-failure queue?
+    choices:
+    - The event lands in the failure queue and nobody replays it; S3 and DynamoDB can't be written atomically
+    - 'None: S3 and DynamoDB writes are transactional'
+    - Only if the object is under 100 MB
+    - Only if the table uses provisioned capacity
+    correct: 0
+    back_md: |
+      There's no cross-service transaction. Replay from the failure queue, and consider a periodic job that compares the bucket and the table.
+    source: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-use-s3-too.html

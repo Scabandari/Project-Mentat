@@ -1,30 +1,67 @@
-import httpx
+"""Every pack under app/content is validated here, so a new topic only needs its pack.yaml."""
 
-from app.content.loader import load_packs
+import re
+from datetime import date
+
+import httpx
+import pytest
+
+from app.content.loader import PackDef, load_packs
 from app.generators.registry import REGISTRY
+
+PACKS = load_packs()
+BY_SLUG = {p.slug: p for p in PACKS}
+QUIZ_DECKS = [
+    (p, d) for p in PACKS for d in p.decks if (d.lesson_style or p.lesson_style) == "lesson_quiz"
+]
+
+
+def _active(p: PackDef) -> int:
+    return sum(
+        1 for d in p.decks for c in d.cards if c.kind == "static" or c.generator_key in REGISTRY
+    )
 
 
 def test_packs_validate() -> None:
-    packs = load_packs()
-    assert [p.slug for p in packs] == ["poker-math"]
-    sections = [d.section for d in packs[0].decks]
-    assert sections == sorted(sections)
+    assert {"poker-math", "cloud-infra"} <= set(BY_SLUG)
+    for p in PACKS:
+        sections = [d.section for d in p.decks]
+        assert sections == sorted(sections), p.slug
 
 
 def test_every_registered_generator_is_used_by_a_card() -> None:
-    keys = {c.generator_key for d in load_packs()[0].decks for c in d.cards if c.generator_key}
+    keys = {c.generator_key for p in PACKS for d in p.decks for c in d.cards if c.generator_key}
     assert set(REGISTRY) <= keys
 
 
-async def test_cards_active_iff_static_or_generator_registered(client: httpx.AsyncClient) -> None:
-    pack = (await client.get("/api/v1/packs/poker-math")).json()
-    active = sum(
-        1
-        for d in load_packs()[0].decks
-        for c in d.cards
-        if c.kind == "static" or c.generator_key in REGISTRY
-    )
+@pytest.mark.parametrize("slug", sorted(BY_SLUG))
+async def test_cards_active_iff_static_or_generator_registered(
+    client: httpx.AsyncClient, slug: str
+) -> None:
+    pack = (await client.get(f"/api/v1/packs/{slug}")).json()
+    active = _active(BY_SLUG[slug])
     assert sum(d["card_count"] for d in pack["decks"]) == active
     assert pack["new_count"] == active
-    assert pack["new_today"] == 10  # default daily limit
+    assert pack["new_today"] == min(10, active)  # default daily limit, per pack
     assert pack["due_count"] == 0
+
+
+@pytest.mark.parametrize(
+    ("pack", "deck"), QUIZ_DECKS, ids=[f"{p.slug}/{d.slug}" for p, d in QUIZ_DECKS]
+)
+def test_lesson_quiz_decks_meet_the_authoring_bar(pack: PackDef, deck: object) -> None:
+    """The review checklist from the spec, as far as a machine can check it."""
+    from app.content.loader import DeckDef
+
+    assert isinstance(deck, DeckDef)
+    assert deck.lesson_md and len(deck.lesson_md.split()) >= 150, "needs a theory section"
+    assert deck.reviewed and date.fromisoformat(deck.reviewed), "needs a reviewed date"
+    assert len(deck.cards) >= 5
+    for c in deck.cards:
+        where = f"{pack.slug}/{deck.slug}/{c.slug}"
+        assert c.kind == "static" and c.answer_type == "choice", where
+        assert c.difficulty in (1, 2, 3), f"{where}: needs a difficulty"
+        assert c.source and re.match(r"https://", c.source), f"{where}: needs a source URL"
+        assert c.back_md and len(c.back_md.split()) >= 8, f"{where}: explanation too thin"
+    levels = {c.difficulty for c in deck.cards}
+    assert 3 in levels, f"{deck.slug}: every quiz should reach scenario level"
