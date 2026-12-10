@@ -12,7 +12,9 @@ export function QuizSummary({ quiz }: { quiz: QuizResultOut }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col items-center gap-2 text-center">
-        <p className="text-muted-foreground text-sm">{quiz.deck_name}</p>
+        <p className="text-muted-foreground text-sm">
+          {quiz.section_title ? `${quiz.deck_name} · ${quiz.section_title}` : quiz.deck_name}
+        </p>
         <div
           className={cn(
             'text-5xl font-bold tabular-nums',
@@ -55,13 +57,30 @@ export function QuizSummary({ quiz }: { quiz: QuizResultOut }) {
 }
 
 function Verdict({ quiz }: { quiz: QuizResultOut }) {
-  const deck = `${Math.round(quiz.deck_score * 100)}%`
+  const deck = `deck ${Math.round(quiz.deck_score * 100)}%`
+  const pass = `${Math.round(QUIZ_PASS * 100)}%`
+  if (quiz.section_id) {
+    const chapter = `Chapter ${Math.round((quiz.section_score ?? 0) * 100)}%`
+    if (quiz.section_mastered) {
+      return (
+        <p className="text-sm font-medium text-emerald-400">
+          {chapter} ✓ · {quiz.mastered ? `Mastered · ${deck}` : deck}
+        </p>
+      )
+    }
+    return (
+      <p className="text-sm">
+        {chapter} · {deck}. {pass} marks it done
+        {quiz.missed.length > 0 ? ': retake the missed questions to close the gap.' : '.'}
+      </p>
+    )
+  }
   if (quiz.mastered) {
-    return <p className="text-sm font-medium text-emerald-400">Mastered · deck {deck}</p>
+    return <p className="text-sm font-medium text-emerald-400">Mastered · {deck}</p>
   }
   return (
     <p className="text-sm">
-      Deck score {deck}. {Math.round(QUIZ_PASS * 100)}% marks it mastered
+      Deck score {Math.round(quiz.deck_score * 100)}%. {pass} marks it mastered
       {quiz.missed.length > 0 ? ': retake the missed questions to close the gap.' : '.'}
     </p>
   )

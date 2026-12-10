@@ -49,6 +49,7 @@ class DeckOut(BaseModel):
     quiz_missed: int  # questions whose latest quiz answer was wrong ("Missed only" retake)
     quiz_attempts: int  # quiz sessions with at least one answer
     quiz_mastered: bool  # quiz_score ≥ QUIZ_PASS; gates nothing
+    section_count: int  # chapters; 0 for flat decks
 
 
 class PackOut(BaseModel):
@@ -69,9 +70,24 @@ class PackDetailOut(PackOut):
     decks: list[DeckOut]
 
 
+class SectionOut(BaseModel):
+    """A chapter of a lesson-quiz deck. Scores use the deck rule (latest answer per question)."""
+
+    id: UUID
+    slug: str
+    title: str
+    lesson_md: str
+    question_count: int
+    quiz_score: float
+    quiz_missed: int
+    quiz_attempts: int
+    quiz_mastered: bool
+
+
 class DeckDetailOut(DeckOut):
     lesson_md: str | None
     pack_slug: str
+    sections: list[SectionOut]  # empty for decks without chapters
 
 
 # ---------- Sessions ----------
@@ -82,7 +98,8 @@ class SessionIn(BaseModel):
     pack_slug: str | None = None
     deck_ids: list[UUID] | None = None  # None = every deck in the pack; quiz: exactly one
     new_limit: int | None = Field(default=None, ge=0, le=100)  # None = remaining daily allowance
-    missed_only: bool = False  # quiz: re-ask only what the last full quiz on this deck missed
+    missed_only: bool = False  # quiz: re-ask the questions whose latest quiz answer was wrong
+    section_id: UUID | None = None  # quiz one chapter; deck_ids may be omitted
 
 
 class SessionOut(BaseModel):
@@ -90,6 +107,7 @@ class SessionOut(BaseModel):
     mode: Mode
     pack_slug: str | None
     deck_ids: list[UUID]
+    section_id: UUID | None = None
     started_at: datetime
     due_count: int
     new_count: int
@@ -209,8 +227,14 @@ class MissedQuestion(BaseModel):
 
 
 class QuizResultOut(BaseModel):
+    pack_slug: str
     deck_id: UUID
     deck_name: str
+    section_id: UUID | None  # set for a chapter quiz
+    section_title: str | None
+    section_score: float | None  # the chapter after this session
+    section_mastered: bool
+    next_section_id: UUID | None  # next chapter in the deck
     total: int
     answered: int
     correct: int

@@ -32,6 +32,7 @@ const deck = (over: Partial<DeckOut> = {}): DeckOut => ({
   quiz_missed: 0,
   quiz_attempts: 0,
   quiz_mastered: false,
+  section_count: 0,
   ...over,
 })
 
@@ -169,6 +170,7 @@ describe('DeckPage (lesson quiz)', () => {
     ...deck({ builds_on: ['Identity'], ...over }),
     lesson_md: '## Subnets\nA subnet lives in one AZ.',
     pack_slug: 'cloud-infra',
+    sections: [],
   })
 
   function renderDeck() {
@@ -227,6 +229,12 @@ describe('DeckPage (lesson quiz)', () => {
 
 describe('QuizSummary', () => {
   const result = (over: Partial<QuizResultOut> = {}): QuizResultOut => ({
+    pack_slug: 'cloud-infra',
+    section_id: null,
+    section_title: null,
+    section_score: null,
+    section_mastered: false,
+    next_section_id: null,
     deck_id: 'd1',
     deck_name: 'Networking',
     total: 4,

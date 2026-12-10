@@ -11,7 +11,16 @@ from sqlalchemy.orm import selectinload
 
 import app.generators  # noqa: F401  (registers generators)
 from app.generators.registry import is_registered
-from app.models import AnswerType, Card, CardKind, Deck, LessonStyle, Pack, UnlockMode
+from app.models import (
+    AnswerType,
+    Card,
+    CardKind,
+    Deck,
+    DeckSection,
+    LessonStyle,
+    Pack,
+    UnlockMode,
+)
 
 CONTENT_DIR = Path(__file__).parent
 Slug = str
@@ -63,6 +72,30 @@ class CardDef(BaseModel):
 
 LessonStyleName = Literal["drill", "lesson_quiz"]
 
+# A chapter quiz should be short enough to finish in one sitting and long enough to ramp.
+SECTION_CARDS = (5, 7)
+
+
+def _easiest_first(cards: list[CardDef]) -> list[CardDef]:
+    """Stable, so authored order holds within a level; unlevelled cards sort with level 1."""
+    return sorted(cards, key=lambda c: c.difficulty or 1)
+
+
+class SectionDef(BaseModel):
+    """A chapter: a reading (`lesson_md`) and the questions on it."""
+
+    slug: Slug = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")
+    title: str
+    lesson_md: str
+    cards: list[CardDef]
+
+    @model_validator(mode="after")
+    def check_size(self) -> Self:
+        lo, hi = SECTION_CARDS
+        if not lo <= len(self.cards) <= hi:
+            raise ValueError(f"section {self.slug}: needs {lo}-{hi} cards, has {len(self.cards)}")
+        return self
+
 
 class DeckDef(BaseModel):
     slug: Slug
@@ -73,20 +106,34 @@ class DeckDef(BaseModel):
     lesson_style: LessonStyleName | None = None  # None = the pack's default
     builds_on: list[Slug] = []  # soft prerequisites, shown as a hint; never enforced
     reviewed: str | None = None  # YYYY-MM-DD the content was last checked against sources
-    cards: list[CardDef]
+    cards: list[CardDef] = []  # a flat deck...
+    sections: list[SectionDef] = []  # ...or chapters, each with its own cards
 
     @model_validator(mode="after")
     def unique_cards(self) -> Self:
-        slugs = [c.slug for c in self.cards]
+        if bool(self.cards) == bool(self.sections):
+            raise ValueError(f"deck {self.slug}: give either cards or sections")
+        slugs = [c.slug for c in self.all_cards()]
         dupes = {s for s in slugs if slugs.count(s) > 1}
         if dupes:
             raise ValueError(f"deck {self.slug}: duplicate card slugs {sorted(dupes)}")
+        sec = [s.slug for s in self.sections]
+        if len(sec) != len(set(sec)):
+            raise ValueError(f"deck {self.slug}: duplicate section slugs")
         return self
 
+    def all_cards(self) -> list[CardDef]:
+        return [c for s in self.sections for c in s.cards] or list(self.cards)
+
     def ordered_cards(self) -> list[CardDef]:
-        """Easiest first. Stable, so authored order holds within a level; unlevelled cards
-        sort with level 1."""
-        return sorted(self.cards, key=lambda c: c.difficulty or 1)
+        """Easiest first: across a flat deck, or within each chapter in chapter order."""
+        return [c for _, c in self.placed_cards()]
+
+    def placed_cards(self) -> list[tuple[str | None, CardDef]]:
+        """(section slug or None, card) in deck order."""
+        if self.sections:
+            return [(s.slug, c) for s in self.sections for c in _easiest_first(s.cards)]
+        return [(None, c) for c in _easiest_first(self.cards)]
 
 
 class PackDef(BaseModel):
@@ -127,7 +174,10 @@ async def upsert_pack(session: AsyncSession, pdef: PackDef) -> Pack:
     pack = await session.scalar(
         select(Pack)
         .where(Pack.slug == pdef.slug)
-        .options(selectinload(Pack.decks).selectinload(Deck.cards))
+        .options(
+            selectinload(Pack.decks).selectinload(Deck.cards),
+            selectinload(Pack.decks).selectinload(Deck.sections),
+        )
     )
     if pack is None:
         pack = Pack(slug=pdef.slug, name=pdef.name, decks=[])
@@ -142,7 +192,12 @@ async def upsert_pack(session: AsyncSession, pdef: PackDef) -> Pack:
         deck = decks_by_slug.get(ddef.slug)
         if deck is None:
             deck = Deck(
-                slug=ddef.slug, section=ddef.section, position=pos, name=ddef.name, cards=[]
+                slug=ddef.slug,
+                section=ddef.section,
+                position=pos,
+                name=ddef.name,
+                cards=[],
+                sections=[],
             )
             pack.decks.append(deck)
         deck.name, deck.description, deck.lesson_md = ddef.name, ddef.description, ddef.lesson_md
@@ -154,9 +209,21 @@ async def upsert_pack(session: AsyncSession, pdef: PackDef) -> Pack:
         deck.unlock_after_deck_id = prev.id if prev and sequential else None
         prev = deck
 
+        sections_by_slug = {s.slug: s for s in deck.sections}
+        for spos, sdef in enumerate(ddef.sections):
+            sec = sections_by_slug.pop(sdef.slug, None)
+            if sec is None:
+                sec = DeckSection(slug=sdef.slug, position=spos, title=sdef.title, lesson_md="")
+                deck.sections.append(sec)
+            sec.position, sec.title, sec.lesson_md = spos, sdef.title, sdef.lesson_md
+        for gone in sections_by_slug.values():  # chapter removed: its cards fall back to the deck
+            deck.sections.remove(gone)
+        await session.flush()
+        section_ids = {s.slug: s.id for s in deck.sections}
+
         cards_by_slug = {c.slug: c for c in deck.cards}
         seen: set[str] = set()
-        for cpos, cdef in enumerate(ddef.ordered_cards()):
+        for cpos, (section_slug, cdef) in enumerate(ddef.placed_cards()):
             seen.add(cdef.slug)
             card = cards_by_slug.get(cdef.slug)
             if card is None:
@@ -170,6 +237,7 @@ async def upsert_pack(session: AsyncSession, pdef: PackDef) -> Pack:
             card.front_md, card.back_md = cdef.front_md, cdef.back_md
             card.target_ms = cdef.target_ms
             card.position = cpos
+            card.section_id = section_ids[section_slug] if section_slug else None
             card.is_active = cdef.kind == "static" or is_registered(cdef.generator_key or "")
         for slug, card in cards_by_slug.items():
             if slug not in seen:

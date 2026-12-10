@@ -184,6 +184,13 @@ Scoped and optional; the app works fully without it.
 - **Quiz mode** (`mode: quiz`, exactly one deck): ignores the daily cap. Every answer, retakes included, is an FSRS review, so a miss comes back sooner and the questions then live in normal Review. FSRS gives little extra stability to a correct answer minutes after the last one, so retakes can't inflate intervals. `missed_only: true` re-asks the questions whose latest quiz answer was wrong.
 - **Deck score / Mastered**: the share of a deck's active questions whose latest quiz answer was right, across every quiz, retake and abandoned quiz. ≥ 80% marks the deck mastered. It gates nothing. Computed from reviews; no progress table.
 
+**Chapters.** Lesson-quiz decks are split into chapters (`sections` in YAML): a 4–6 minute read (about 500–800 words) followed by 5–7 questions on that chapter, easiest first. A deck has `cards` or `sections`, not both.
+
+- Storage: `deck_sections` (deck, slug, position, title, lesson_md); `cards.section_id`; `study_sessions.section_id` for chapter quizzes.
+- `SessionIn.section_id` starts a chapter quiz (deck inferred); `missed_only` works per chapter or per deck. Full-deck quizzes remain as a cumulative review.
+- Chapter and deck scores use the same rule (latest quiz answer per question); a chapter at ≥ 80% gets a check, the deck is Mastered at ≥ 80% across all its questions.
+- **Closed-book rule:** every fact a question tests must be taught in its chapter or an earlier one. Review includes a reviewer that sees only the chapter text and must be able to answer its questions. CI enforces 5–7 questions and a minimum length per chapter.
+
 **Authored multiple choice.** Static cards may be `answer_type: choice`:
 
 ```yaml

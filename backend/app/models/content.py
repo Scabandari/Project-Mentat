@@ -69,6 +69,24 @@ class Deck(UUIDPk, Timestamped, Updated, Base):
     cards: Mapped[list["Card"]] = relationship(
         back_populates="deck", order_by="Card.position", cascade="all, delete-orphan"
     )
+    sections: Mapped[list["DeckSection"]] = relationship(
+        back_populates="deck", order_by="DeckSection.position", cascade="all, delete-orphan"
+    )
+
+
+class DeckSection(UUIDPk, Timestamped, Updated, Base):
+    """A chapter of a lesson-quiz deck: a reading plus its own short quiz."""
+
+    __tablename__ = "deck_sections"
+    __table_args__ = (UniqueConstraint("deck_id", "slug"),)
+
+    deck_id: Mapped[UUID] = mapped_column(ForeignKey("decks.id", ondelete="CASCADE"), index=True)
+    slug: Mapped[str] = mapped_column(String(64))
+    position: Mapped[int] = mapped_column(SmallInteger)
+    title: Mapped[str] = mapped_column(Text)
+    lesson_md: Mapped[str] = mapped_column(Text)
+
+    deck: Mapped[Deck] = relationship(back_populates="sections")
 
 
 class Card(UUIDPk, Timestamped, Updated, Base):
@@ -76,6 +94,9 @@ class Card(UUIDPk, Timestamped, Updated, Base):
     __table_args__ = (UniqueConstraint("deck_id", "slug"),)
 
     deck_id: Mapped[UUID] = mapped_column(ForeignKey("decks.id", ondelete="CASCADE"), index=True)
+    section_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("deck_sections.id", ondelete="SET NULL"), index=True
+    )
     slug: Mapped[str] = mapped_column(String(64))
     kind: Mapped[CardKind] = mapped_column(str_enum(CardKind, "card_kind"))
     answer_type: Mapped[AnswerType] = mapped_column(str_enum(AnswerType, "answer_type"))

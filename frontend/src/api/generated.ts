@@ -203,6 +203,7 @@ export type DeckOut = {
   quiz_missed: number
   quiz_attempts: number
   quiz_mastered: boolean
+  section_count: number
 }
 export type PackDetailOut = {
   id: string
@@ -217,6 +218,17 @@ export type PackDetailOut = {
   new_count: number
   new_today: number
   decks: DeckOut[]
+}
+export type SectionOut = {
+  id: string
+  slug: string
+  title: string
+  lesson_md: string
+  question_count: number
+  quiz_score: number
+  quiz_missed: number
+  quiz_attempts: number
+  quiz_mastered: boolean
 }
 export type DeckDetailOut = {
   id: string
@@ -236,14 +248,17 @@ export type DeckDetailOut = {
   quiz_missed: number
   quiz_attempts: number
   quiz_mastered: boolean
+  section_count: number
   lesson_md: string | null
   pack_slug: string
+  sections: SectionOut[]
 }
 export type SessionOut = {
   id: string
   mode: 'review' | 'drill' | 'learn' | 'quiz'
   pack_slug: string | null
   deck_ids: string[]
+  section_id?: string | null
   started_at: string
   due_count: number
   new_count: number
@@ -262,6 +277,7 @@ export type SessionIn = {
   deck_ids?: string[] | null
   new_limit?: number | null
   missed_only?: boolean
+  section_id?: string | null
 }
 export type Scene = {
   hero?: string[]
@@ -368,8 +384,14 @@ export type MissedQuestion = {
   explanation_md: string
 }
 export type QuizResultOut = {
+  pack_slug: string
   deck_id: string
   deck_name: string
+  section_id: string | null
+  section_title: string | null
+  section_score: number | null
+  section_mastered: boolean
+  next_section_id: string | null
   total: number
   answered: number
   correct: number

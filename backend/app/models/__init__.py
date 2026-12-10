@@ -1,5 +1,5 @@
 from app.models.base import Base
-from app.models.content import Card, Deck, Pack
+from app.models.content import Card, Deck, DeckSection, Pack
 from app.models.enums import (
     AnswerType,
     CardKind,
@@ -24,6 +24,7 @@ __all__ = [
     "CardKind",
     "CardState",
     "Deck",
+    "DeckSection",
     "LessonStyle",
     "Pack",
     "ProblemInstance",

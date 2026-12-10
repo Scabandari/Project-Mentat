@@ -28,7 +28,11 @@ features: []                # e.g. [stakes_format] for poker's Live/Online toggl
 decks: [...]
 ```
 
-## Lesson-quiz decks
+## Lesson-quiz decks: chapters
+
+A lesson-quiz deck is split into chapters (`sections`). Each chapter is a 4-6 minute read
+followed by **5-7 questions** on that chapter; the loader sorts each chapter's questions
+easiest first. A deck has `cards` *or* `sections`, never both.
 
 ```yaml
 - slug: s3-storage
@@ -36,26 +40,31 @@ decks: [...]
   name: S3
   description: One line.
   builds_on: [iam-essentials] # soft prerequisite, shown as a hint
-  reviewed: 2026-12-09        # last checked against the sources
-  lesson_md: |                # 3-5 minute read
-    ## ...
-  cards:
-    - slug: multipart-event-missed
-      kind: static
-      answer_type: choice
-      difficulty: 3           # 1 recall, 2 apply, 3 scenario/HCL; sorted easiest first
-      target_ms: 60000
-      front_md: |
-        Question, Markdown; HCL in fenced code blocks.
-      choices: [Right answer, Plausible mistake, Plausible mistake, Plausible mistake]
-      correct: 0              # index; the app shuffles choices every time
-      back_md: |
-        Why the right answer is right, and why the tempting wrong one is wrong.
-      source: https://docs.aws.amazon.com/...
+  reviewed: 2026-12-10        # last checked against the sources
+  sections:
+    - slug: event-notifications
+      title: Event notifications
+      lesson_md: |            # teaches everything its questions test
+        ## ...
+      cards:
+        - slug: multipart-event-missed
+          kind: static
+          answer_type: choice
+          difficulty: 3       # 1 recall, 2 apply, 3 scenario/HCL
+          target_ms: 60000
+          front_md: |
+            Question, Markdown; HCL in fenced code blocks.
+          choices: [Right answer, Plausible mistake, Plausible mistake, Plausible mistake]
+          correct: 0          # index; the app shuffles choices every time
+          back_md: |
+            Why the right answer is right, and why the tempting wrong one is wrong.
+          source: https://docs.aws.amazon.com/...
 ```
 
 ## Authoring bar (before merging)
 
+- **Closed-book rule:** every fact a question tests is taught in its chapter or an earlier
+  one. A reviewer that sees only the chapter text must be able to answer its questions.
 - Every question has a `source` URL that actually backs its answer.
 - Exactly one defensible answer; wrong answers are believable mistakes, not filler.
 - Version-sensitive facts say which version they assume; prefer stable behavior over

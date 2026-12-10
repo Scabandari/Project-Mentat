@@ -125,12 +125,23 @@ export function StudyPage() {
     const quiz = summary.quiz
     const retake = async (missed_only: boolean) => {
       const s = await createSession({
-        sessionIn: { mode: 'quiz', deck_ids: [quiz.deck_id], missed_only },
+        sessionIn: quiz.section_id
+          ? { mode: 'quiz', section_id: quiz.section_id, missed_only }
+          : { mode: 'quiz', deck_ids: [quiz.deck_id], missed_only },
       }).unwrap()
       navigate(`/study/${s.id}`)
     }
+    const deckUrl = `/t/${quiz.pack_slug}/decks/${quiz.deck_id}`
+    const backUrl = quiz.section_id ? `${deckUrl}/chapters/${quiz.section_id}` : deckUrl
+    const next = quiz.section_id
+      ? quiz.next_section_id
+        ? { to: `${deckUrl}/chapters/${quiz.next_section_id}`, label: 'Next chapter' }
+        : { to: deckUrl, label: 'Back to deck' }
+      : quiz.next_deck_id
+        ? { to: `/decks/${quiz.next_deck_id}`, label: 'Next deck' }
+        : { to: deckUrl, label: 'Done' }
     return (
-      <Shell onClose={() => navigate(`/decks/${quiz.deck_id}`)}>
+      <Shell onClose={() => navigate(backUrl)}>
         <QuizSummary quiz={quiz} />
         <div className="mt-6 grid grid-cols-2 gap-2">
           <Button
@@ -152,13 +163,11 @@ export function StudyPage() {
             </Button>
           ) : (
             <Button asChild size="lg" variant="secondary">
-              <Link to={`/decks/${quiz.deck_id}`}>Back to deck</Link>
+              <Link to={backUrl}>{quiz.section_id ? 'Back to chapter' : 'Back to deck'}</Link>
             </Button>
           )}
           <Button asChild size="lg" className="col-span-2">
-            <Link to={quiz.next_deck_id ? `/decks/${quiz.next_deck_id}` : `/decks/${quiz.deck_id}`}>
-              {quiz.next_deck_id ? 'Next deck' : 'Done'}
-            </Link>
+            <Link to={next.to}>{next.label}</Link>
           </Button>
         </div>
       </Shell>

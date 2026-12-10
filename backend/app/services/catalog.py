@@ -8,10 +8,16 @@ from fastapi import HTTPException
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Card, CardState, Deck, Pack, UnlockMode, UserCardState
-from app.schemas.study import DeckDetailOut, DeckOut, PackDetailOut, PackOut
+from app.models import Card, CardState, Deck, DeckSection, Pack, UnlockMode, UserCardState
+from app.schemas.study import DeckDetailOut, DeckOut, PackDetailOut, PackOut, SectionOut
 from app.services.scheduling import MASTERY_STABILITY_DAYS
-from app.services.study import QUIZ_PASS, DeckQuizStats, daily_new_remaining, deck_quiz_stats
+from app.services.study import (
+    QUIZ_PASS,
+    DeckQuizStats,
+    daily_new_remaining,
+    deck_quiz_stats,
+    section_quiz_stats,
+)
 
 UNLOCK_MASTERY = 0.7
 
@@ -51,6 +57,7 @@ def _deck_out(
     prev_mastery: float | None,
     quiz: DeckQuizStats,
     names: dict[str, str],
+    section_count: int,
 ) -> DeckOut:
     mastery = c.mastered / c.cards if c.cards else 0.0
     return DeckOut(
@@ -71,6 +78,7 @@ def _deck_out(
         quiz_missed=quiz.missed,
         quiz_attempts=quiz.attempts,
         quiz_mastered=quiz.score >= QUIZ_PASS,
+        section_count=section_count,
     )
 
 
@@ -80,6 +88,16 @@ async def _decks_out(
     counts = await _deck_counts(session, user_id, now, [d.id for d in decks])
     quiz = await deck_quiz_stats(session, user_id, [d.id for d in decks])
     names = {d.slug: d.name for d in decks}
+    section_counts: dict[UUID, int] = {
+        deck_id: n
+        for deck_id, n in (
+            await session.execute(
+                select(DeckSection.deck_id, func.count(DeckSection.id))
+                .where(DeckSection.deck_id.in_([d.id for d in decks]))
+                .group_by(DeckSection.deck_id)
+            )
+        ).all()
+    }
     open_pack = pack.unlock is UnlockMode.open
     by_id = {d.id: d for d in decks}
     out: list[DeckOut] = []
@@ -93,7 +111,11 @@ async def _decks_out(
             if d.unlock_after_deck_id in by_id and not open_pack
             else None
         )
-        out.append(_deck_out(d, counts.get(d.id, _Counts()), prev, quiz[d.id], names))
+        out.append(
+            _deck_out(
+                d, counts.get(d.id, _Counts()), prev, quiz[d.id], names, section_counts.get(d.id, 0)
+            )
+        )
     return out
 
 
@@ -151,4 +173,45 @@ async def get_deck(
     out = next(
         d for d in await _decks_out(session, user_id, now, pack, siblings) if d.id == deck_id
     )
-    return DeckDetailOut(**out.model_dump(), lesson_md=deck.lesson_md, pack_slug=pack.slug)
+    return DeckDetailOut(
+        **out.model_dump(),
+        lesson_md=deck.lesson_md,
+        pack_slug=pack.slug,
+        sections=await _sections_out(session, user_id, deck.id),
+    )
+
+
+async def _sections_out(session: AsyncSession, user_id: UUID, deck_id: UUID) -> list[SectionOut]:
+    sections = list(
+        await session.scalars(
+            select(DeckSection).where(DeckSection.deck_id == deck_id).order_by(DeckSection.position)
+        )
+    )
+    if not sections:
+        return []
+    stats = await section_quiz_stats(session, user_id, deck_id)
+    empty = DeckQuizStats(score=0.0, missed=0, attempts=0)
+    sizes: dict[UUID | None, int] = {
+        sid: n
+        for sid, n in (
+            await session.execute(
+                select(Card.section_id, func.count(Card.id))
+                .where(Card.deck_id == deck_id, Card.is_active.is_(True))
+                .group_by(Card.section_id)
+            )
+        ).all()
+    }
+    return [
+        SectionOut(
+            id=sec.id,
+            slug=sec.slug,
+            title=sec.title,
+            lesson_md=sec.lesson_md,
+            question_count=sizes.get(sec.id, 0),
+            quiz_score=stats.get(sec.id, empty).score,
+            quiz_missed=stats.get(sec.id, empty).missed,
+            quiz_attempts=stats.get(sec.id, empty).attempts,
+            quiz_mastered=stats.get(sec.id, empty).score >= QUIZ_PASS,
+        )
+        for sec in sections
+    ]

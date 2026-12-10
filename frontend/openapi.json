@@ -1181,6 +1181,10 @@
             "type": "boolean",
             "title": "Quiz Mastered"
           },
+          "section_count": {
+            "type": "integer",
+            "title": "Section Count"
+          },
           "lesson_md": {
             "anyOf": [
               {
@@ -1195,6 +1199,13 @@
           "pack_slug": {
             "type": "string",
             "title": "Pack Slug"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/SectionOut"
+            },
+            "type": "array",
+            "title": "Sections"
           }
         },
         "type": "object",
@@ -1216,8 +1227,10 @@
           "quiz_missed",
           "quiz_attempts",
           "quiz_mastered",
+          "section_count",
           "lesson_md",
-          "pack_slug"
+          "pack_slug",
+          "sections"
         ],
         "title": "DeckDetailOut"
       },
@@ -1298,6 +1311,10 @@
           "quiz_mastered": {
             "type": "boolean",
             "title": "Quiz Mastered"
+          },
+          "section_count": {
+            "type": "integer",
+            "title": "Section Count"
           }
         },
         "type": "object",
@@ -1318,7 +1335,8 @@
           "quiz_score",
           "quiz_missed",
           "quiz_attempts",
-          "quiz_mastered"
+          "quiz_mastered",
+          "section_count"
         ],
         "title": "DeckOut"
       },
@@ -1966,6 +1984,10 @@
       },
       "QuizResultOut": {
         "properties": {
+          "pack_slug": {
+            "type": "string",
+            "title": "Pack Slug"
+          },
           "deck_id": {
             "type": "string",
             "format": "uuid",
@@ -1974,6 +1996,56 @@
           "deck_name": {
             "type": "string",
             "title": "Deck Name"
+          },
+          "section_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Id"
+          },
+          "section_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Title"
+          },
+          "section_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Score"
+          },
+          "section_mastered": {
+            "type": "boolean",
+            "title": "Section Mastered"
+          },
+          "next_section_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Section Id"
           },
           "total": {
             "type": "integer",
@@ -2025,8 +2097,14 @@
         },
         "type": "object",
         "required": [
+          "pack_slug",
           "deck_id",
           "deck_name",
+          "section_id",
+          "section_title",
+          "section_score",
+          "section_mastered",
+          "next_section_id",
           "total",
           "answered",
           "correct",
@@ -2145,6 +2223,61 @@
         "type": "object",
         "title": "Scene"
       },
+      "SectionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "lesson_md": {
+            "type": "string",
+            "title": "Lesson Md"
+          },
+          "question_count": {
+            "type": "integer",
+            "title": "Question Count"
+          },
+          "quiz_score": {
+            "type": "number",
+            "title": "Quiz Score"
+          },
+          "quiz_missed": {
+            "type": "integer",
+            "title": "Quiz Missed"
+          },
+          "quiz_attempts": {
+            "type": "integer",
+            "title": "Quiz Attempts"
+          },
+          "quiz_mastered": {
+            "type": "boolean",
+            "title": "Quiz Mastered"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "lesson_md",
+          "question_count",
+          "quiz_score",
+          "quiz_missed",
+          "quiz_attempts",
+          "quiz_mastered"
+        ],
+        "title": "SectionOut",
+        "description": "A chapter of a lesson-quiz deck. Scores use the deck rule (latest answer per question)."
+      },
       "SessionIn": {
         "properties": {
           "mode": {
@@ -2201,6 +2334,18 @@
             "type": "boolean",
             "title": "Missed Only",
             "default": false
+          },
+          "section_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Id"
           }
         },
         "type": "object",
@@ -2241,6 +2386,18 @@
             },
             "type": "array",
             "title": "Deck Ids"
+          },
+          "section_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Id"
           },
           "started_at": {
             "type": "string",
