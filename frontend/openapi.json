@@ -577,7 +577,26 @@
           "stats"
         ],
         "summary": "Overview",
+        "description": "Optional `pack` (slug) limits everything to one topic.",
         "operationId": "getStatsOverview",
+        "parameters": [
+          {
+            "name": "pack",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pack"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -585,6 +604,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/StatsOverviewOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1121,6 +1150,37 @@
             "type": "boolean",
             "title": "Has Lesson"
           },
+          "lesson_style": {
+            "type": "string",
+            "enum": [
+              "drill",
+              "lesson_quiz"
+            ],
+            "title": "Lesson Style"
+          },
+          "builds_on": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Builds On"
+          },
+          "quiz_score": {
+            "type": "number",
+            "title": "Quiz Score"
+          },
+          "quiz_missed": {
+            "type": "integer",
+            "title": "Quiz Missed"
+          },
+          "quiz_attempts": {
+            "type": "integer",
+            "title": "Quiz Attempts"
+          },
+          "quiz_mastered": {
+            "type": "boolean",
+            "title": "Quiz Mastered"
+          },
           "lesson_md": {
             "anyOf": [
               {
@@ -1131,6 +1191,10 @@
               }
             ],
             "title": "Lesson Md"
+          },
+          "pack_slug": {
+            "type": "string",
+            "title": "Pack Slug"
           }
         },
         "type": "object",
@@ -1146,7 +1210,14 @@
           "mastery",
           "locked",
           "has_lesson",
-          "lesson_md"
+          "lesson_style",
+          "builds_on",
+          "quiz_score",
+          "quiz_missed",
+          "quiz_attempts",
+          "quiz_mastered",
+          "lesson_md",
+          "pack_slug"
         ],
         "title": "DeckDetailOut"
       },
@@ -1196,6 +1267,37 @@
           "has_lesson": {
             "type": "boolean",
             "title": "Has Lesson"
+          },
+          "lesson_style": {
+            "type": "string",
+            "enum": [
+              "drill",
+              "lesson_quiz"
+            ],
+            "title": "Lesson Style"
+          },
+          "builds_on": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Builds On"
+          },
+          "quiz_score": {
+            "type": "number",
+            "title": "Quiz Score"
+          },
+          "quiz_missed": {
+            "type": "integer",
+            "title": "Quiz Missed"
+          },
+          "quiz_attempts": {
+            "type": "integer",
+            "title": "Quiz Attempts"
+          },
+          "quiz_mastered": {
+            "type": "boolean",
+            "title": "Quiz Mastered"
           }
         },
         "type": "object",
@@ -1210,7 +1312,13 @@
           "new_count",
           "mastery",
           "locked",
-          "has_lesson"
+          "has_lesson",
+          "lesson_style",
+          "builds_on",
+          "quiz_score",
+          "quiz_missed",
+          "quiz_attempts",
+          "quiz_mastered"
         ],
         "title": "DeckOut"
       },
@@ -1504,6 +1612,17 @@
             "type": "string",
             "title": "Explanation Md"
           },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
           "latency_ms": {
             "type": "integer",
             "title": "Latency Ms"
@@ -1585,6 +1704,47 @@
         ],
         "title": "HealthOut"
       },
+      "MissedQuestion": {
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Card Id"
+          },
+          "prompt": {
+            "type": "string",
+            "title": "Prompt"
+          },
+          "your_answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Your Answer"
+          },
+          "correct_answer": {
+            "type": "string",
+            "title": "Correct Answer"
+          },
+          "explanation_md": {
+            "type": "string",
+            "title": "Explanation Md"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_id",
+          "prompt",
+          "your_answer",
+          "correct_answer",
+          "explanation_md"
+        ],
+        "title": "MissedQuestion"
+      },
       "NextOut": {
         "properties": {
           "problem": {
@@ -1650,6 +1810,25 @@
             "type": "string",
             "title": "Description"
           },
+          "tagline": {
+            "type": "string",
+            "title": "Tagline"
+          },
+          "features": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Features"
+          },
+          "unlock": {
+            "type": "string",
+            "enum": [
+              "sequential",
+              "open"
+            ],
+            "title": "Unlock"
+          },
           "deck_count": {
             "type": "integer",
             "title": "Deck Count"
@@ -1680,6 +1859,9 @@
           "slug",
           "name",
           "description",
+          "tagline",
+          "features",
+          "unlock",
           "deck_count",
           "due_count",
           "new_count",
@@ -1707,6 +1889,25 @@
             "type": "string",
             "title": "Description"
           },
+          "tagline": {
+            "type": "string",
+            "title": "Tagline"
+          },
+          "features": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Features"
+          },
+          "unlock": {
+            "type": "string",
+            "enum": [
+              "sequential",
+              "open"
+            ],
+            "title": "Unlock"
+          },
           "deck_count": {
             "type": "integer",
             "title": "Deck Count"
@@ -1730,6 +1931,9 @@
           "slug",
           "name",
           "description",
+          "tagline",
+          "features",
+          "unlock",
           "deck_count",
           "due_count",
           "new_count",
@@ -1759,6 +1963,81 @@
           "reviewed"
         ],
         "title": "QueueCounts"
+      },
+      "QuizResultOut": {
+        "properties": {
+          "deck_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deck Id"
+          },
+          "deck_name": {
+            "type": "string",
+            "title": "Deck Name"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "answered": {
+            "type": "integer",
+            "title": "Answered"
+          },
+          "correct": {
+            "type": "integer",
+            "title": "Correct"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score"
+          },
+          "missed_only": {
+            "type": "boolean",
+            "title": "Missed Only"
+          },
+          "deck_score": {
+            "type": "number",
+            "title": "Deck Score"
+          },
+          "mastered": {
+            "type": "boolean",
+            "title": "Mastered"
+          },
+          "missed": {
+            "items": {
+              "$ref": "#/components/schemas/MissedQuestion"
+            },
+            "type": "array",
+            "title": "Missed"
+          },
+          "next_deck_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Deck Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deck_id",
+          "deck_name",
+          "total",
+          "answered",
+          "correct",
+          "score",
+          "missed_only",
+          "deck_score",
+          "mastered",
+          "missed",
+          "next_deck_id"
+        ],
+        "title": "QuizResultOut"
       },
       "Scene": {
         "properties": {
@@ -1873,10 +2152,22 @@
             "enum": [
               "review",
               "drill",
-              "learn"
+              "learn",
+              "quiz"
             ],
             "title": "Mode",
             "default": "review"
+          },
+          "pack_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Slug"
           },
           "deck_ids": {
             "anyOf": [
@@ -1905,6 +2196,11 @@
               }
             ],
             "title": "New Limit"
+          },
+          "missed_only": {
+            "type": "boolean",
+            "title": "Missed Only",
+            "default": false
           }
         },
         "type": "object",
@@ -1922,9 +2218,21 @@
             "enum": [
               "review",
               "drill",
-              "learn"
+              "learn",
+              "quiz"
             ],
             "title": "Mode"
+          },
+          "pack_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Slug"
           },
           "deck_ids": {
             "items": {
@@ -1952,6 +2260,7 @@
         "required": [
           "id",
           "mode",
+          "pack_slug",
           "deck_ids",
           "started_at",
           "due_count",
@@ -1971,7 +2280,8 @@
             "enum": [
               "review",
               "drill",
-              "learn"
+              "learn",
+              "quiz"
             ],
             "title": "Mode"
           },
@@ -2001,6 +2311,16 @@
             },
             "type": "array",
             "title": "By Deck"
+          },
+          "quiz": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuizResultOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",

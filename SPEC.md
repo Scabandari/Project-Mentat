@@ -107,14 +107,14 @@
 ## 4. Core Engine
 
 ### 4.1 Concepts
-- **Pack**: a domain (`poker-math`).
-- **Deck**: a skill/topic within a pack ("Pot Odds").
+- **Pack**: a topic you study (`poker-math`, `cloud-infra`). Everything is scoped by pack: sessions, the daily new-card allowance, the tutor persona, stats. See §4.6.
+- **Deck**: a skill within a pack ("Pot Odds"). Each deck has a lesson style (§4.6).
 - **Card**: the unit of scheduling.
   - **Static**: fixed front/back.
   - **Generator**: references a registered generator (`generator_key`) plus difficulty `params`. Produces a fresh **problem instance** each review. FSRS schedules the card (the skill), not the instance.
 - **Problem instance**: one rendered problem, with its seed, prompt payload and hidden answer key.
 - **Review**: one graded attempt on an instance.
-- **Session**: a sitting (Review / Drill / Learn).
+- **Session**: a sitting (Review / Drill / Learn / Quiz), scoped to one pack, or to none for an "everything due" review.
 
 ### 4.2 Generators
 ```python
@@ -150,11 +150,56 @@ class PotOddsRequiredEquity(Generator):
 - **Review**: FSRS due queue + capped new cards per day.
 - **Drill**: rapid-fire on chosen decks, timer visible, **logged but does not update FSRS** (prevents cramming from distorting intervals).
 - **Learn**: introduces new cards with the worked example first.
+- **Quiz**: one lesson-quiz deck, every question once, easiest first; scored (§4.6).
 
 ### 4.5 LLM usage (LangChain)
 Scoped and optional; the app works fully without it.
 - **Tutor** (M2): "Explain differently" on a result. The chain receives the deterministic solution + user's answer and only *rephrases or teaches*; it never recomputes.
-- **Deck builder** (M4): turn pasted notes/URL into static cards for non-poker topics, then a review screen before saving.
+- **Deck builder** (M5): turn pasted notes/URL into static cards for non-poker topics, then a review screen before saving.
+
+### 4.6 Topics and lesson styles
+
+**Topics.** A pack is a topic. `content/<slug>/pack.yaml` sets, besides its decks:
+
+| Field | Meaning |
+|---|---|
+| `tagline` | Subtitle on the topic card |
+| `tutor_prompt` | Tutor persona; a generic one if absent. Shared rules (never contradict the solution, ≤150 words) always apply |
+| `features` | Opt-in UI, e.g. `[stakes_format]` for poker's Live/Online toggle |
+| `unlock` | `sequential` (advisory lock after the previous deck, poker) or `open` (every deck available) |
+| `lesson_style` | Default for decks that don't set one |
+
+- Sessions take `pack_slug`. With `deck_ids` only, the pack is inferred (decks must share one). With neither, the session reviews due cards across every pack and introduces **no new cards**.
+- The daily new-card limit applies **per pack** and is a ceiling, not a quota: at most `daily_new_limit` new cards per topic per day, and unused days don't roll over. Quiz sessions ignore it and don't consume it.
+- Decks may declare `builds_on: [deck-slug]`: a soft prerequisite shown as a hint, never enforced.
+
+**Lesson styles** (per deck):
+
+| Style | Flow |
+|---|---|
+| `drill` | Optional lesson; cards repeat via FSRS; generated problems re-randomize (poker) |
+| `lesson_quiz` | Short theory (`lesson_md`, 3–5 min read), then a **quiz**: every question in the deck once, easiest first, feedback after each, score at the end |
+
+- **Difficulty**: cards carry `difficulty: 1 | 2 | 3` (recall, apply, scenario). The loader sorts each deck's cards by difficulty, keeping authored order within a level.
+- **Quiz mode** (`mode: quiz`, exactly one deck): ignores the daily cap. Every answer, retakes included, is an FSRS review, so a miss comes back sooner and the questions then live in normal Review. FSRS gives little extra stability to a correct answer minutes after the last one, so retakes can't inflate intervals. `missed_only: true` re-asks the questions whose latest quiz answer was wrong.
+- **Deck score / Mastered**: the share of a deck's active questions whose latest quiz answer was right, across every quiz, retake and abandoned quiz. ≥ 80% marks the deck mastered. It gates nothing. Computed from reviews; no progress table.
+
+**Authored multiple choice.** Static cards may be `answer_type: choice`:
+
+```yaml
+- slug: sg-vs-nacl
+  kind: static
+  answer_type: choice
+  difficulty: 2
+  target_ms: 30000
+  front_md: An instance accepts SSH but replies never reach the client. Why?
+  choices: [SG lacks an outbound rule, NACL blocks outbound ephemeral ports, No IGW route, No public IP]
+  correct: 1                 # zero-based
+  back_md: Security groups are stateful; NACLs are stateless, so replies need outbound 1024-65535.
+  source: https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html
+```
+
+2–5 unique choices, `back_md` is the explanation, `source` links the docs that back the answer. Choices are shuffled per instance from the stored seed and graded like generated choice cards. Decks carry `reviewed: YYYY-MM-DD` for spotting stale content.
 
 ---
 
@@ -407,7 +452,8 @@ Full card-by-card curriculum in **[CURRICULUM.md](CURRICULUM.md)**: 11 sections 
 | **M1: Engine** ✅ | Models, seeding, FSRS, sessions, static `flip` cards end-to-end. |
 | **M2: Generators** ✅ | Generator registry, `bucket` grading, live/online rendering, sections 0–4, lessons, result/explain screen, tutor chain. |
 | **M3: Betting math** ✅ | Sections 5–9, capstone, Drill mode, stats. |
-| **M4: Generic learning** | LLM deck builder, CSV import, user-created decks. |
+| **M4: Topics** | Packs as topics, per-pack limits, lesson-quiz decks, authored multiple choice, `cloud-infra` pack (AWS + Terraform). |
+| **M5: Generic learning** | LLM deck builder, CSV import, user-created decks. |
 | **v2** | Auth → subdomain via Cloudflare Tunnel, PWA/offline, section 10, `preflop-ranges` pack. |
 
 ---

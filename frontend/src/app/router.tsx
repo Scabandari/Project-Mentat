@@ -1,13 +1,17 @@
 import { createBrowserRouter } from 'react-router'
 
 import { DeckPage } from '@/pages/DeckPage'
-import { HomePage } from '@/pages/HomePage'
+import { LegacyDeckRedirect } from '@/pages/LegacyDeckRedirect'
+import { PackPage } from '@/pages/PackPage'
 import { StatsPage } from '@/pages/StatsPage'
-import { StudyPage } from '@/pages/StudyPage'
+import { StudyRoute } from '@/pages/StudyRoute'
+import { TopicsPage } from '@/pages/TopicsPage'
 
 export const router = createBrowserRouter([
-  { path: '/', element: <HomePage /> },
-  { path: '/decks/:deckId', element: <DeckPage /> },
+  { path: '/', element: <TopicsPage /> },
+  { path: '/t/:packSlug', element: <PackPage /> },
+  { path: '/t/:packSlug/decks/:deckId', element: <DeckPage /> },
+  { path: '/decks/:deckId', element: <LegacyDeckRedirect /> },
   { path: '/stats', element: <StatsPage /> },
-  { path: '/study/:sessionId', element: <StudyPage /> },
+  { path: '/study/:sessionId', element: <StudyRoute /> },
 ])

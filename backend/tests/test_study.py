@@ -108,7 +108,7 @@ async def test_daily_new_limit_from_settings(client: httpx.AsyncClient) -> None:
     r = await client.patch(f"{API}/me/settings", json={"daily_new_limit": 2})
     assert r.json()["daily_new_limit"] == 2
 
-    s = await _session(client)
+    s = await _session(client, pack_slug="poker-math")
     assert s["new_count"] == 2
     for _ in range(2):
         p = (await _next(client, s["id"]))["problem"]
@@ -116,7 +116,7 @@ async def test_daily_new_limit_from_settings(client: httpx.AsyncClient) -> None:
     assert (await _next(client, s["id"]))["problem"] is None
 
     # a new review session the same day gets no new cards
-    assert (await _session(client))["new_count"] == 0
+    assert (await _session(client, pack_slug="poker-math"))["new_count"] == 0
 
 
 @pytest.mark.usefixtures("static_only")
@@ -138,7 +138,7 @@ async def test_drill_does_not_touch_schedule(client: httpx.AsyncClient) -> None:
 
 @pytest.mark.usefixtures("static_only")
 async def test_flip_requires_self_rating(client: httpx.AsyncClient) -> None:
-    s = await _session(client, new_limit=1)
+    s = await _session(client, pack_slug="poker-math", new_limit=1)
     p = (await _next(client, s["id"]))["problem"]
     r = await client.post(f"{API}/instances/{p['instance_id']}/answer", json={"latency_ms": 1})
     assert r.status_code == 422
@@ -146,7 +146,7 @@ async def test_flip_requires_self_rating(client: httpx.AsyncClient) -> None:
 
 @pytest.mark.usefixtures("static_only")
 async def test_summary(client: httpx.AsyncClient, clock: Clock) -> None:
-    s = await _session(client, new_limit=3)
+    s = await _session(client, pack_slug="poker-math", new_limit=3)
     for rating in ["good", "again", "easy"]:
         p = (await _next(client, s["id"]))["problem"]
         await _answer(client, p["instance_id"], rating, latency=2000)

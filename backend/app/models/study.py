@@ -49,6 +49,10 @@ class StudySession(UUIDPk, Base):
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     mode: Mapped[StudyMode] = mapped_column(str_enum(StudyMode, "study_mode"))
     deck_ids: Mapped[list[UUID]] = mapped_column(ARRAY(PG_UUID(as_uuid=True)))
+    # None = a cross-topic session (due reviews from every pack, no new cards).
+    pack_id: Mapped[UUID | None] = mapped_column(ForeignKey("packs.id", ondelete="CASCADE"))
+    # Quiz only: the ordered cards to ask (a full deck, or the missed subset on a retake).
+    card_ids: Mapped[list[UUID] | None] = mapped_column(ARRAY(PG_UUID(as_uuid=True)))
     new_limit: Mapped[int] = mapped_column(SmallInteger)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

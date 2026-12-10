@@ -1,7 +1,12 @@
 import { ArrowLeft, Dumbbell, Flame } from 'lucide-react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 
-import { type DeckStatRow, useCreateSessionMutation, useGetStatsOverviewQuery } from '@/api'
+import {
+  type DeckStatRow,
+  useCreateSessionMutation,
+  useGetStatsOverviewQuery,
+  useListPacksQuery,
+} from '@/api'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/utils'
@@ -11,7 +16,10 @@ const secs = (ms: number | null | undefined) => (ms == null ? '–' : `${(ms / 1
 
 export function StatsPage() {
   const navigate = useNavigate()
-  const { data: s, isLoading, isError } = useGetStatsOverviewQuery()
+  const [params, setParams] = useSearchParams()
+  const pack = params.get('pack') ?? undefined
+  const { data: packs } = useListPacksQuery()
+  const { data: s, isLoading, isError } = useGetStatsOverviewQuery({ pack })
   const [createSession, { isLoading: starting }] = useCreateSessionMutation()
 
   async function drill(deckId: string) {
@@ -25,12 +33,31 @@ export function StatsPage() {
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-5 p-5 pb-10">
       <header className="flex items-center gap-2">
         <Button asChild size="icon" variant="ghost" aria-label="Back">
-          <Link to="/">
+          <Link to={pack ? `/t/${pack}` : '/'}>
             <ArrowLeft />
           </Link>
         </Button>
         <h1 className="text-2xl font-bold tracking-tight">Progress</h1>
       </header>
+
+      {packs && packs.length > 1 && (
+        <nav aria-label="Topic" className="flex flex-wrap gap-2">
+          {[{ slug: undefined, name: 'All' }, ...packs].map((p) => (
+            <button
+              key={p.slug ?? 'all'}
+              type="button"
+              aria-pressed={pack === p.slug}
+              onClick={() => setParams(p.slug ? { pack: p.slug } : {})}
+              className={cn(
+                'rounded-full border px-3 py-1 text-sm',
+                pack === p.slug ? 'bg-primary text-primary-foreground' : 'text-muted-foreground',
+              )}
+            >
+              {p.name}
+            </button>
+          ))}
+        </nav>
+      )}
 
       {isError && <p className="text-destructive">Couldn’t load stats.</p>}
       {isLoading || !s ? (

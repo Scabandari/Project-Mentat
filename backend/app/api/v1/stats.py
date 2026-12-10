@@ -10,8 +10,9 @@ router = APIRouter(prefix="/stats", tags=["stats"])
 
 
 @router.get("/overview", operation_id="getStatsOverview")
-async def overview(db: DB, user_id: UserId, now: Now) -> StatsOverviewOut:
-    return await svc.overview(db, user_id, now)
+async def overview(db: DB, user_id: UserId, now: Now, pack: str | None = None) -> StatsOverviewOut:
+    """Optional `pack` (slug) limits everything to one topic."""
+    return await svc.overview(db, user_id, now, pack)
 
 
 @router.get("/decks/{deck_id}", operation_id="getDeckStats")

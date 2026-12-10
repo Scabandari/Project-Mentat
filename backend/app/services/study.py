@@ -2,6 +2,7 @@
 
 import random
 import statistics
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -9,7 +10,9 @@ from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 from pydantic import TypeAdapter
-from sqlalchemy import Select, and_, func, select
+from sqlalchemy import Select, and_, func, literal_column, select
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.generators.base import GenContext, generate
@@ -19,6 +22,7 @@ from app.models import (
     CardKind,
     CardState,
     Deck,
+    Pack,
     ProblemInstance,
     Review,
     StudyMode,
@@ -29,9 +33,11 @@ from app.schemas.study import (
     AnswerIn,
     DeckStat,
     GradeOut,
+    MissedQuestion,
     NextOut,
     ProblemOut,
     QueueCounts,
+    QuizResultOut,
     SessionIn,
     SessionOut,
     SessionSummaryOut,
@@ -49,6 +55,8 @@ from app.services.settings import get_settings
 LEARN_DEFAULT_NEW = 5
 # Don't introduce new cards while this many are still being (re)learned.
 MAX_IN_FLIGHT = 3
+# A full-deck lesson quiz at or above this score marks the deck as passed ("Mastered").
+QUIZ_PASS = 0.8
 _problem_adapter: TypeAdapter[Any] = TypeAdapter(ProblemOut)
 
 
@@ -58,16 +66,31 @@ def _start_of_day_utc(now: datetime, tz: str) -> datetime:
     return local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(now.tzinfo)
 
 
-async def daily_new_remaining(session: AsyncSession, user_id: UUID, now: datetime) -> int:
+async def daily_new_remaining(
+    session: AsyncSession, user_id: UUID, now: datetime, pack_id: UUID | None = None
+) -> int:
+    """New cards a review/learn session may still introduce today. Each pack has its own
+    allowance (`daily_new_limit` each), so one topic never starves another. Cards first met
+    in a quiz don't count: a quiz always covers the whole deck."""
     settings = await get_settings(session, user_id)
-    introduced = await session.scalar(
-        select(func.count(Review.id)).where(
+    q = (
+        select(func.count(Review.id))
+        .join(StudySession, StudySession.id == Review.session_id)
+        .where(
             Review.user_id == user_id,
             Review.counted_for_srs.is_(True),
             Review.state_before.is_(None),
             Review.created_at >= _start_of_day_utc(now, settings.timezone),
+            StudySession.mode != StudyMode.quiz,
         )
     )
+    if pack_id is not None:
+        q = (
+            q.join(Card, Card.id == Review.card_id)
+            .join(Deck, Deck.id == Card.deck_id)
+            .where(Deck.pack_id == pack_id)
+        )
+    introduced = await session.scalar(q)
     return max(0, settings.daily_new_limit - (introduced or 0))
 
 
@@ -112,21 +135,151 @@ async def _new_served(session: AsyncSession, s: StudySession) -> int:
 
 
 # ---------------------------------------------------------------- create
+async def _resolve_scope(session: AsyncSession, body: SessionIn) -> tuple[Pack | None, list[UUID]]:
+    pack: Pack | None = None
+    if body.pack_slug:
+        pack = await session.scalar(select(Pack).where(Pack.slug == body.pack_slug))
+        if pack is None:
+            raise HTTPException(404, f"Pack '{body.pack_slug}' not found")
+
+    if body.deck_ids:
+        rows = (
+            await session.execute(select(Deck.id, Deck.pack_id).where(Deck.id.in_(body.deck_ids)))
+        ).all()
+        missing = set(body.deck_ids) - {r.id for r in rows}
+        if missing:
+            raise HTTPException(404, f"Unknown deck ids: {sorted(map(str, missing))}")
+        pack_ids = {r.pack_id for r in rows}
+        if pack is not None and pack_ids != {pack.id}:
+            raise HTTPException(422, f"Decks must belong to pack '{pack.slug}'")
+        if pack is None:
+            if len(pack_ids) > 1:
+                raise HTTPException(422, "Decks span several packs; start one session per pack")
+            pack = await session.get_one(Pack, next(iter(pack_ids)))
+        return pack, list(dict.fromkeys(body.deck_ids))
+
+    q = select(Deck.id).join(Pack, Pack.id == Deck.pack_id).order_by(Pack.name, Deck.position)
+    if pack is not None:
+        q = q.where(Deck.pack_id == pack.id)
+    return pack, list(await session.scalars(q))
+
+
+async def _deck_card_ids(session: AsyncSession, deck_id: UUID) -> list[UUID]:
+    return list(
+        await session.scalars(
+            select(Card.id)
+            .where(Card.deck_id == deck_id, Card.is_active.is_(True))
+            .order_by(Card.position)
+        )
+    )
+
+
+@dataclass(frozen=True)
+class DeckQuizStats:
+    score: float  # share of the deck's active questions whose latest quiz answer was right
+    missed: int  # questions whose latest quiz answer was wrong
+    attempts: int  # quiz sessions with at least one answer
+
+
+async def _latest_quiz_answers(
+    session: AsyncSession, user_id: UUID, deck_ids: list[UUID]
+) -> dict[UUID, tuple[UUID, bool]]:
+    """card_id -> (deck_id, is_correct) of the card's most recent quiz answer."""
+    rows = (
+        await session.execute(
+            select(Review.card_id, Card.deck_id, Review.is_correct)
+            .join(StudySession, StudySession.id == Review.session_id)
+            .join(Card, Card.id == Review.card_id)
+            .where(
+                Review.user_id == user_id,
+                StudySession.mode == StudyMode.quiz,
+                Card.deck_id.in_(deck_ids),
+                Card.is_active.is_(True),
+            )
+            .ext(distinct_on(Review.card_id))
+            # uuid7 ids are time-ordered: the tie-breaker for answers in the same instant.
+            .order_by(Review.card_id, Review.created_at.desc(), Review.id.desc())
+        )
+    ).all()
+    return {r.card_id: (r.deck_id, bool(r.is_correct)) for r in rows}
+
+
+async def deck_quiz_stats(
+    session: AsyncSession, user_id: UUID, deck_ids: list[UUID]
+) -> dict[UUID, DeckQuizStats]:
+    if not deck_ids:
+        return {}
+    latest = await _latest_quiz_answers(session, user_id, deck_ids)
+    sizes: dict[UUID, int] = {
+        deck_id: n
+        for deck_id, n in (
+            await session.execute(
+                select(Card.deck_id, func.count(Card.id))
+                .where(Card.deck_id.in_(deck_ids), Card.is_active.is_(True))
+                .group_by(Card.deck_id)
+            )
+        ).all()
+    }
+    # A quiz has exactly one deck. Postgres arrays are 1-based.
+    first_deck = literal_column("study_sessions.deck_ids[1]", type_=PG_UUID(as_uuid=True))
+    attempts: dict[UUID, int] = {
+        deck_id: n
+        for deck_id, n in (
+            await session.execute(
+                select(first_deck, func.count(func.distinct(StudySession.id)))
+                .join(Review, Review.session_id == StudySession.id)
+                .where(
+                    StudySession.user_id == user_id,
+                    StudySession.mode == StudyMode.quiz,
+                    first_deck.in_(deck_ids),
+                )
+                .group_by(first_deck)
+            )
+        ).all()
+    }
+    out = {}
+    for deck_id in deck_ids:
+        answers = [ok for d, ok in latest.values() if d == deck_id]
+        size = sizes.get(deck_id, 0)
+        out[deck_id] = DeckQuizStats(
+            score=round(sum(answers) / size, 3) if size else 0.0,
+            missed=answers.count(False),
+            attempts=attempts.get(deck_id, 0),
+        )
+    return out
+
+
+async def _quiz_card_ids(
+    session: AsyncSession, user_id: UUID, deck_id: UUID, missed_only: bool
+) -> list[UUID]:
+    full = await _deck_card_ids(session, deck_id)
+    if not missed_only:
+        return full
+    latest = await _latest_quiz_answers(session, user_id, [deck_id])
+    return [c for c in full if c in latest and not latest[c][1]]
+
+
 async def create_session(
     session: AsyncSession, user_id: UUID, now: datetime, body: SessionIn
 ) -> SessionOut:
-    if body.deck_ids:
-        found = set(await session.scalars(select(Deck.id).where(Deck.id.in_(body.deck_ids))))
-        missing = set(body.deck_ids) - found
-        if missing:
-            raise HTTPException(404, f"Unknown deck ids: {sorted(map(str, missing))}")
-        deck_ids = list(body.deck_ids)
-    else:
-        deck_ids = list(await session.scalars(select(Deck.id).order_by(Deck.position)))
-
+    pack, deck_ids = await _resolve_scope(session, body)
     mode = StudyMode(body.mode)
-    if mode is StudyMode.review:
-        allowance = await daily_new_remaining(session, user_id, now)
+    if body.missed_only and mode is not StudyMode.quiz:
+        raise HTTPException(422, "missed_only applies to quiz sessions")
+
+    card_ids: list[UUID] | None = None
+    if mode is StudyMode.quiz:
+        if not body.deck_ids or len(deck_ids) != 1:
+            raise HTTPException(422, "A quiz covers exactly one deck")
+        card_ids = await _quiz_card_ids(session, user_id, deck_ids[0], body.missed_only)
+        if not card_ids:
+            raise HTTPException(409, "Nothing to quiz")
+        new_limit = len(card_ids)
+    elif mode is StudyMode.review:
+        # A cross-topic review only clears what's due: new material is a per-topic choice.
+        allowance = (
+            await daily_new_remaining(session, user_id, now, pack.id) if pack is not None else 0
+        )
         new_limit = min(body.new_limit if body.new_limit is not None else allowance, allowance)
     elif mode is StudyMode.learn:
         new_limit = body.new_limit if body.new_limit is not None else LEARN_DEFAULT_NEW
@@ -134,7 +287,13 @@ async def create_session(
         new_limit = 0
 
     s = StudySession(
-        user_id=user_id, mode=mode, deck_ids=deck_ids, new_limit=new_limit, started_at=now
+        user_id=user_id,
+        mode=mode,
+        pack_id=pack.id if pack is not None else None,
+        deck_ids=deck_ids,
+        card_ids=card_ids,
+        new_limit=new_limit,
+        started_at=now,
     )
     session.add(s)
     await session.commit()
@@ -142,6 +301,7 @@ async def create_session(
     return SessionOut(
         id=s.id,
         mode=s.mode.value,
+        pack_slug=pack.slug if pack is not None else None,
         deck_ids=deck_ids,
         started_at=now,
         due_count=q.due,
@@ -158,6 +318,8 @@ async def _queue_counts(
     ) or 0
     if s.mode is StudyMode.drill:
         return QueueCounts(due=0, new=0, reviewed=reviewed)
+    if s.mode is StudyMode.quiz:  # progress = question N of M
+        return QueueCounts(due=0, new=max(0, len(s.card_ids or []) - reviewed), reviewed=reviewed)
     due = 0
     if s.mode is StudyMode.review:
         due = await _count(
@@ -172,6 +334,9 @@ async def _queue_counts(
 async def _pick_card(
     session: AsyncSession, user_id: UUID, now: datetime, s: StudySession
 ) -> tuple[Card, bool] | None:
+    if s.mode is StudyMode.quiz:
+        return await _pick_quiz_card(session, user_id, s)
+
     base = _active_cards(s.deck_ids)
     learning_states = [CardState.learning, CardState.relearning]
 
@@ -235,8 +400,46 @@ async def _pick_card(
     return (ahead, False) if ahead else None
 
 
+async def _pick_quiz_card(
+    session: AsyncSession, user_id: UUID, s: StudySession
+) -> tuple[Card, bool] | None:
+    """Quiz: each planned card once, in planned order (easiest first)."""
+    asked = set(
+        await session.scalars(
+            select(ProblemInstance.card_id).where(ProblemInstance.session_id == s.id)
+        )
+    )
+    for card_id in s.card_ids or []:
+        if card_id in asked:
+            continue
+        card = await session.get(Card, card_id)
+        if card is None or not card.is_active:
+            continue
+        return card, await session.get(UserCardState, (user_id, card.id)) is None
+    return None
+
+
 def _render_static(card: Card) -> tuple[dict[str, Any], dict[str, Any]]:
     return {"prompt": card.front_md or ""}, {"back_md": card.back_md or ""}
+
+
+def _render_static_choice(
+    card: Card, seed: int
+) -> tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
+    """Authored multiple choice. The order is shuffled from the stored seed, so position is
+    never a tell and the instance is reproducible."""
+    labels: list[str] = list(card.params["choices"])
+    order = list(range(len(labels)))
+    random.Random(seed).shuffle(order)
+    choices = [{"id": i, "label": labels[j]} for i, j in enumerate(order)]
+    key = {
+        "response": order.index(int(card.params["correct"])),
+        "exact": None,
+        "shortcut": "",
+        "explanation_md": card.back_md or "",
+        "source_url": card.params.get("source"),
+    }
+    return {"prompt": card.front_md or ""}, key, choices
 
 
 def level_for(state: UserCardState | None) -> int:
@@ -305,7 +508,9 @@ async def next_problem(
         card, is_new = picked
         seed = random.getrandbits(62)
         choices: list[dict[str, Any]] | None = None
-        if card.kind is CardKind.static:
+        if card.kind is CardKind.static and card.answer_type is AnswerType.choice:
+            prompt, key, choices = _render_static_choice(card, seed)
+        elif card.kind is CardKind.static:
             prompt, key = _render_static(card)
         else:
             state = await session.get(UserCardState, (user_id, card.id))
@@ -361,12 +566,14 @@ async def answer(
         is_correct = body.response == correct_response
         rating = auto_rating(is_correct, body.latency_ms, card.target_ms)
 
-    counted = s.mode is not StudyMode.drill
     row = await session.scalar(
         select(UserCardState)
         .where(UserCardState.user_id == user_id, UserCardState.card_id == card.id)
         .with_for_update()
     )
+    # Drill never schedules. Every quiz answer does, retakes included: a miss is real signal,
+    # and FSRS gives little extra stability to a right answer minutes after the last one.
+    counted = s.mode is not StudyMode.drill
     before = snapshot(row)
     next_due: datetime | None = None
     if counted:
@@ -410,6 +617,7 @@ async def answer(
         back_md=inst.answer_key.get("back_md"),
         shortcut=inst.answer_key.get("shortcut", ""),
         explanation_md=inst.answer_key.get("explanation_md", ""),
+        source_url=inst.answer_key.get("source_url"),
         latency_ms=body.latency_ms,
         target_ms=card.target_ms,
         next_due=next_due,
@@ -424,6 +632,7 @@ async def end_session(
     if s.ended_at is None:
         s.ended_at = now
         await session.commit()
+    quiz = await _quiz_result(session, user_id, s) if (s.mode is StudyMode.quiz) else None
 
     rows = (
         await session.execute(
@@ -465,4 +674,69 @@ async def end_session(
             )
             for deck_id, items in by_deck.items()
         ],
+        quiz=quiz,
+    )
+
+
+def _choice_label(choices: list[dict[str, Any]] | None, value: Any) -> str | None:
+    for c in choices or []:
+        if c["id"] == value:
+            return str(c["label"])
+    return None if value is None else str(value)
+
+
+async def _quiz_result(session: AsyncSession, user_id: UUID, s: StudySession) -> QuizResultOut:
+    deck = await session.get_one(Deck, s.deck_ids[0])
+    planned = s.card_ids or []
+    full = await _deck_card_ids(session, deck.id)
+    missed_only = set(planned) != set(full)
+
+    rows = (
+        await session.execute(
+            select(ProblemInstance, Review)
+            .join(Review, Review.instance_id == ProblemInstance.id)
+            .where(ProblemInstance.session_id == s.id)
+        )
+    ).all()
+    by_card = {inst.card_id: (inst, rev) for inst, rev in rows}
+    correct = sum(1 for _, rev in by_card.values() if rev.is_correct)
+    total = len(planned)
+
+    missed = []
+    for card_id in planned:
+        if card_id not in by_card or by_card[card_id][1].is_correct:
+            continue
+        inst, rev = by_card[card_id]
+        missed.append(
+            MissedQuestion(
+                card_id=card_id,
+                prompt=str(inst.prompt.get("prompt", "")),
+                your_answer=_choice_label(inst.choices, rev.response.get("response")),
+                correct_answer=_choice_label(inst.choices, inst.answer_key.get("response"))
+                or str(inst.answer_key.get("back_md", "")),
+                explanation_md=str(
+                    inst.answer_key.get("explanation_md") or inst.answer_key.get("back_md") or ""
+                ),
+            )
+        )
+
+    stats = (await deck_quiz_stats(session, user_id, [deck.id]))[deck.id]
+    next_deck_id = await session.scalar(
+        select(Deck.id)
+        .where(Deck.pack_id == deck.pack_id, Deck.position > deck.position)
+        .order_by(Deck.position)
+        .limit(1)
+    )
+    return QuizResultOut(
+        deck_id=deck.id,
+        deck_name=deck.name,
+        total=total,
+        answered=len(by_card),
+        correct=correct,
+        score=round(correct / total, 3) if total else 0.0,
+        missed_only=missed_only,
+        deck_score=stats.score,
+        mastered=stats.score >= QUIZ_PASS,
+        missed=missed,
+        next_deck_id=next_deck_id,
     )

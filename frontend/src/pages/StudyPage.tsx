@@ -6,6 +6,7 @@ import {
   type NextOut,
   type SessionSummaryOut,
   useAnswerProblemMutation,
+  useCreateSessionMutation,
   useEndSessionMutation,
   useGetSettingsQuery,
   useNextProblemMutation,
@@ -17,6 +18,7 @@ import { Progress } from '@/components/ui/progress'
 import type { Response } from '@/features/study/AnswerInputs'
 import { FlipCard, type SelfRating } from '@/features/study/FlipCard'
 import { GeneratedCard } from '@/features/study/GeneratedCard'
+import { QuizSummary } from '@/features/study/QuizSummary'
 import { SessionSummary } from '@/features/study/SessionSummary'
 import {
   answerRevealed,
@@ -41,6 +43,7 @@ export function StudyPage() {
   const showTimer = settings?.show_timer ?? true
   const toggleTimer = () => void updateSettings({ settingsIn: { show_timer: !showTimer } })
 
+  const [createSession, { isLoading: restarting }] = useCreateSessionMutation()
   const [nextProblem] = useNextProblemMutation()
   const [answerProblem] = useAnswerProblemMutation()
   const [endSession] = useEndSessionMutation()
@@ -114,6 +117,50 @@ export function StudyPage() {
     return (
       <Shell onClose={() => navigate('/')}>
         <p className="text-destructive">{error}</p>
+      </Shell>
+    )
+  }
+
+  if (summary?.quiz) {
+    const quiz = summary.quiz
+    const retake = async (missed_only: boolean) => {
+      const s = await createSession({
+        sessionIn: { mode: 'quiz', deck_ids: [quiz.deck_id], missed_only },
+      }).unwrap()
+      navigate(`/study/${s.id}`)
+    }
+    return (
+      <Shell onClose={() => navigate(`/decks/${quiz.deck_id}`)}>
+        <QuizSummary quiz={quiz} />
+        <div className="mt-6 grid grid-cols-2 gap-2">
+          <Button
+            size="lg"
+            variant="secondary"
+            disabled={restarting}
+            onClick={() => void retake(false)}
+          >
+            Retake
+          </Button>
+          {quiz.missed.length > 0 ? (
+            <Button
+              size="lg"
+              variant="secondary"
+              disabled={restarting}
+              onClick={() => void retake(true)}
+            >
+              Missed only
+            </Button>
+          ) : (
+            <Button asChild size="lg" variant="secondary">
+              <Link to={`/decks/${quiz.deck_id}`}>Back to deck</Link>
+            </Button>
+          )}
+          <Button asChild size="lg" className="col-span-2">
+            <Link to={quiz.next_deck_id ? `/decks/${quiz.next_deck_id}` : `/decks/${quiz.deck_id}`}>
+              {quiz.next_deck_id ? 'Next deck' : 'Done'}
+            </Link>
+          </Button>
+        </div>
       </Shell>
     )
   }

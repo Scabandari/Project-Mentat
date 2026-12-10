@@ -1,18 +1,21 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, Route, Routes } from 'react-router'
 
 import type { PackDetailOut } from '@/api'
 import { mockApi } from '@/test/mockApi'
 import { renderWithStore } from '@/test/renderWithStore'
 
-import { HomePage } from './HomePage'
+import { PackPage } from './PackPage'
 
 const pack: PackDetailOut = {
   id: 'p1',
   slug: 'poker-math',
   name: 'Poker Math',
   description: '',
+  tagline: 'Poker math, at the speed of thought.',
+  features: ['stakes_format'],
+  unlock: 'sequential',
   deck_count: 2,
   due_count: 3,
   new_count: 10,
@@ -30,6 +33,12 @@ const pack: PackDetailOut = {
       mastery: 0.2,
       locked: false,
       has_lesson: false,
+      lesson_style: 'drill',
+      builds_on: [],
+      quiz_score: 0,
+      quiz_missed: 0,
+      quiz_attempts: 0,
+      quiz_mastered: false,
     },
     {
       id: 'd2',
@@ -43,11 +52,17 @@ const pack: PackDetailOut = {
       mastery: 0,
       locked: true,
       has_lesson: false,
+      lesson_style: 'drill',
+      builds_on: [],
+      quiz_score: 0,
+      quiz_missed: 0,
+      quiz_attempts: 0,
+      quiz_mastered: false,
     },
   ],
 }
 
-describe('HomePage', () => {
+describe('PackPage', () => {
   it('shows counts, decks and toggles the stakes format', async () => {
     let format = 'online'
     const { calls } = mockApi({
@@ -60,8 +75,10 @@ describe('HomePage', () => {
     })
     const user = userEvent.setup()
     renderWithStore(
-      <MemoryRouter>
-        <HomePage />
+      <MemoryRouter initialEntries={['/t/poker-math']}>
+        <Routes>
+          <Route path="/t/:packSlug" element={<PackPage />} />
+        </Routes>
       </MemoryRouter>,
     )
 

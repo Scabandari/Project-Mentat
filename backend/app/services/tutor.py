@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.generators.cards import pretty
 from app.llm.tutor import explain
-from app.models import ProblemInstance, Review
+from app.models import Card, Deck, Pack, ProblemInstance, Review
 from app.schemas.study import TutorIn, TutorOut
 
 
@@ -49,6 +49,12 @@ async def tutor(
         # Never explain before the answer: it would leak the key.
         raise HTTPException(409, "Answer the problem first")
 
+    persona = await session.scalar(
+        select(Pack.tutor_prompt)
+        .join(Deck, Deck.pack_id == Pack.id)
+        .join(Card, Card.deck_id == Deck.id)
+        .where(Card.id == inst.card_id)
+    )
     key = inst.answer_key
     if "back_md" in key:  # flip card
         correct, student = key["back_md"], "(self-graded)"
@@ -67,6 +73,7 @@ async def tutor(
             verdict=verdict,
             explanation=str(key.get("explanation_md") or key.get("back_md") or ""),
             question=body.question,
+            persona=persona,
         )
     except Exception as e:  # provider errors shouldn't 500 the study flow
         raise HTTPException(502, f"Tutor unavailable: {type(e).__name__}") from e
