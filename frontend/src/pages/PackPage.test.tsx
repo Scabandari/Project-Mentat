@@ -39,6 +39,7 @@ const pack: PackDetailOut = {
       quiz_missed: 0,
       quiz_attempts: 0,
       quiz_mastered: false,
+      section_count: 0,
     },
     {
       id: 'd2',
@@ -58,6 +59,7 @@ const pack: PackDetailOut = {
       quiz_missed: 0,
       quiz_attempts: 0,
       quiz_mastered: false,
+      section_count: 0,
     },
   ],
 }

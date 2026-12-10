@@ -19,247 +19,643 @@ decks:
 - slug: terraform-foundations
   section: 0
   name: Terraform foundations
-  description: init, plan, apply, state, references and repeating resources.
-  lesson_md: |
-    ## The loop
-
-    Terraform turns `.tf` files into real infrastructure in three steps:
-
-    1. **`terraform init`** downloads the providers (e.g. `hashicorp/aws`) and sets up the backend where state lives.
-    2. **`terraform plan`** compares your configuration with **state** and the real world, and prints what it *would* change. Nothing is touched.
-    3. **`terraform apply`** makes those changes and updates state.
-
-    ## State
-
-    State is Terraform's map from `aws_s3_bucket.uploads` in your code to the real bucket in AWS. Without it, Terraform can't tell "create" from "already exists". Teams keep it in a **remote backend** (S3) with **locking**, so two people can't apply at once.
-
-    ## Resources, references and dependencies
-
-    ```hcl
-    resource "aws_s3_bucket" "uploads" {
-      bucket = "acme-uploads"
-    }
-
-    resource "aws_s3_bucket_versioning" "uploads" {
-      bucket = aws_s3_bucket.uploads.id   # a reference
-      versioning_configuration { status = "Enabled" }
-    }
-    ```
-
-    A **reference** (`<type>.<name>.<attribute>`) both passes a value and creates an **implicit dependency**: Terraform builds the bucket first. `depends_on` is only for dependencies Terraform can't see through references, and is a last resort.
-
-    ## Inputs, outputs, lookups
-
-    - **Variables** (`var.env`) parameterize a configuration.
-    - **Outputs** expose values like a bucket name to the CLI or to other configurations.
-    - **Data sources** (`data "aws_availability_zones" "available" {}`) *read* existing information without managing it.
-
-    ## Many copies: `count` vs `for_each`
-
-    `count = 2` makes instances `[0]` and `[1]`, identified by position. `for_each` takes a **map or set** (wrap lists in `toset()`) and identifies each instance by key, e.g. `["us-east-1a"]`. Prefer `for_each` when instances differ in a meaningful way: keys stay stable when the collection changes.
+  description: The workflow, state, references and repeating resources.
+  reviewed: '2026-12-10'
   builds_on: []
-  reviewed: '2026-12-09'
-  cards:
-  - slug: plan-does
-    kind: static
-    answer_type: choice
-    difficulty: 1
-    target_ms: 25000
-    front_md: |
-      What does `terraform plan` do?
-    choices:
-    - Shows the changes Terraform would make to match the configuration, without making them
-    - Applies the configuration to your AWS account
-    - Downloads the providers the configuration needs
-    - Rewrites `.tf` files into canonical formatting
-    correct: 0
-    back_md: |
-      `plan` is a dry run: it compares configuration, state and real infrastructure, and prints creates, updates and destroys. `init` downloads providers, `apply` makes changes and `fmt` formats code.
-    source: https://developer.hashicorp.com/terraform/cli/commands/plan
-  - slug: init-does
-    kind: static
-    answer_type: choice
-    difficulty: 1
-    target_ms: 25000
-    front_md: |
-      You clone a Terraform repo for the first time. Which command must run before `plan`?
-    choices:
-    - '`terraform init`'
-    - '`terraform apply`'
-    - '`terraform validate`'
-    - '`terraform refresh`'
-    correct: 0
-    back_md: |
-      `init` installs the providers and configures the backend where state lives. `plan` can't run without them.
-    source: https://developer.hashicorp.com/terraform/cli/commands/init
-  - slug: state-purpose
-    kind: static
-    answer_type: choice
-    difficulty: 1
-    target_ms: 25000
-    front_md: |
-      What is Terraform state for?
-    choices:
-    - Mapping resources in your code to the real objects they manage
-    - Storing your AWS credentials between runs
-    - Caching provider plugin binaries
-    - Keeping a log of every past `apply`
-    correct: 0
-    back_md: |
-      State records which real object (bucket, role, subnet) each resource address manages, plus its attributes. That's how Terraform knows whether to create, update or leave something alone. Credentials and plugins live elsewhere.
-    source: https://developer.hashicorp.com/terraform/language/state
-  - slug: reference-syntax
-    kind: static
-    answer_type: choice
-    difficulty: 1
-    target_ms: 25000
-    front_md: |
-      How do you pass the bucket name of `resource "aws_s3_bucket" "uploads"` to another resource?
-    choices:
-    - '`aws_s3_bucket.uploads.id`'
-    - '`var.aws_s3_bucket.uploads.id`'
-    - '`resource.uploads.id`'
-    - '`data.aws_s3_bucket.uploads.id`'
-    correct: 0
-    back_md: |
-      Managed resources are referenced as `<type>.<name>.<attribute>`. `var.` is for input variables and `data.` for data sources. For `aws_s3_bucket`, `id` is the bucket name.
-    source: https://developer.hashicorp.com/terraform/language/expressions/references
-  - slug: outputs-purpose
-    kind: static
-    answer_type: choice
-    difficulty: 1
-    target_ms: 25000
-    front_md: |
-      What is an `output` block for?
-    choices:
-    - Exposing a value, such as a bucket name, to the CLI or to other configurations
-    - Writing a resource's attributes to a local file
-    - Declaring a value the user must supply at plan time
-    - Forcing a resource to be created last
-    correct: 0
-    back_md: |
-      Outputs publish values after apply, for humans or for other configurations to consume. Values the user supplies are input variables.
-    source: https://developer.hashicorp.com/terraform/language/values/outputs
-  - slug: implicit-dependency
-    kind: static
-    answer_type: choice
-    difficulty: 2
-    target_ms: 40000
-    front_md: |
-      `aws_lambda_function.processor` sets `role = aws_iam_role.exec.arn`. Nothing else links them. In what order does Terraform create them?
-    choices:
-    - The role first, because the reference creates an implicit dependency
-    - In parallel, because there's no `depends_on`
-    - In the order they appear in the file
-    - Alphabetically by resource type
-    correct: 0
-    back_md: |
-      Any reference to another resource's attribute is a dependency edge, so the role is created first. `depends_on` isn't needed here.
-    source: https://developer.hashicorp.com/terraform/language/meta-arguments/depends_on
-  - slug: foreach-list
-    kind: static
-    answer_type: choice
-    difficulty: 2
-    target_ms: 40000
-    front_md: |
-      `for_each = var.azs`, where `var.azs` is a `list(string)`, fails to plan. What's the fix?
-    choices:
-    - '`for_each = toset(var.azs)`'
-    - '`count = var.azs`'
-    - '`for_each = var.azs[*]`'
-    - Add `depends_on = [var.azs]`
-    correct: 0
-    back_md: |
-      `for_each` accepts a map or a set of strings. It doesn't convert lists for you, so wrap the list in `toset()`.
-    source: https://developer.hashicorp.com/terraform/language/meta-arguments/for_each
-  - slug: depends-on-when
-    kind: static
-    answer_type: choice
-    difficulty: 2
-    target_ms: 40000
-    front_md: |
-      When is `depends_on` the right tool?
-    choices:
-    - When a resource relies on another's behavior but doesn't reference any of its attributes
-    - Whenever one resource uses another resource's ID
-    - On every resource, to make the apply order explicit
-    - To make Terraform run independent resources in parallel
-    correct: 0
-    back_md: |
-      References already order resources. `depends_on` covers hidden dependencies, like a permission that must exist before a service validates it. Terraform's docs call it a last resort because it makes plans more conservative.
-    source: https://developer.hashicorp.com/terraform/language/meta-arguments/depends_on
-  - slug: data-source
-    kind: static
-    answer_type: choice
-    difficulty: 2
-    target_ms: 40000
-    front_md: |
-      What does `data "aws_availability_zones" "available" {}` do?
-    choices:
-    - Reads the Region's available AZs without creating or managing anything
-    - Creates new availability zones in the account
-    - Pins the configuration to a fixed list of AZs forever
-    - Imports existing subnets into state
-    correct: 0
-    back_md: |
-      Data sources read information from outside the configuration. They're often used to spread subnets across whatever AZs the Region offers.
-    source: https://developer.hashicorp.com/terraform/language/data-sources
-  - slug: count-index-shift
-    kind: static
-    answer_type: choice
-    difficulty: 3
-    target_ms: 60000
-    front_md: |
-      Subnets use `count = length(var.azs)` with `availability_zone = var.azs[count.index]`. You remove the first AZ from the list. What does the plan show?
-    choices:
-    - The remaining subnets shift index, so Terraform wants to replace them
-    - Only the subnet in the removed AZ is destroyed
-    - Nothing changes until you run `terraform init` again
-    - Terraform refuses to remove an availability zone
-    correct: 0
-    back_md: |
-      `count` instances are identified by position. Remove item 0 and the old `[1]` becomes `[0]` with a different AZ, so it must be replaced. `for_each = toset(var.azs)` keys instances by AZ name, so only the removed one goes.
-    source: https://developer.hashicorp.com/terraform/language/meta-arguments/count
-  - slug: s3-backend-locking
-    kind: static
-    answer_type: choice
-    difficulty: 3
-    target_ms: 60000
-    front_md: |
-      Your team keeps state in an S3 backend. Two engineers applied at the same time and state got corrupted. In current Terraform, what's the recommended fix?
-    choices:
-    - Set `use_lockfile = true` in the S3 backend so Terraform writes a lock file beside the state
-    - Add a DynamoDB table with `dynamodb_table`, the only way to lock S3 state
-    - Enable versioning on the state bucket, which prevents concurrent writes
-    - Switch to local state, which is always locked
-    correct: 0
-    back_md: |
-      The S3 backend can lock natively with a `.tflock` object when `use_lockfile = true`. DynamoDB-based locking still works but is deprecated. Bucket versioning helps you recover a bad state file, but doesn't prevent concurrent writes.
-    source: https://developer.hashicorp.com/terraform/language/backend/s3
-  - slug: count-same-cidr
-    kind: static
-    answer_type: choice
-    difficulty: 3
-    target_ms: 90000
-    front_md: |
-      This fails on apply. Why?
+  sections:
+  - slug: workflow
+    title: 'The workflow: init, plan, apply'
+    lesson_md: |
+      Terraform turns declarative `.tf` files into real infrastructure. You describe the end state ("a bucket named `acme-uploads` with versioning on"); Terraform works out the API calls to get there. Every change goes through the same loop.
+
+      ### 1. `terraform init`: prepare the working directory
+
+      Run it once after cloning a configuration, and again whenever you add a provider, a module or change the backend. It:
+
+      - **Downloads providers**: the plugins that talk to an API, such as `hashicorp/aws`. They land in the hidden `.terraform/` directory, which you don't commit.
+      - **Configures the backend**: where state is stored (more in the next chapter).
+      - **Writes `.terraform.lock.hcl`**, the *dependency lock file*. It records the exact provider versions selected, so every teammate and CI run uses the same ones. **Commit it** so provider upgrades show up in code review. It tracks **providers only**, not modules.
+
+      `plan` and `apply` refuse to run until `init` has succeeded.
+
+      ### 2. `terraform plan`: preview the change
+
+      `plan` is a dry run. It:
+
+      1. **Refreshes**: reads the current state of every existing remote object, so it notices changes made outside Terraform ("drift").
+      2. **Compares** that with your configuration.
+      3. **Prints a diff**: what it would create, update in place, destroy, or **replace** (destroy and recreate). It changes nothing.
+
+      Some arguments can't be changed on a live object. Change one and the plan says the resource **must be replaced**: for example, renaming an S3 bucket, because a bucket's name can never change after creation. Always read the plan before applying, and look for replacements of things that hold data.
+
+      `plan -out=tfplan` saves the plan to a file. The file contains your full configuration and every planned value, including sensitive ones in cleartext, so treat it as sensitive.
+
+      ### 3. `terraform apply`: make it so
+
+      - **Plain `apply`** creates a fresh plan, shows it and **asks you to approve** it. `-auto-approve` skips the question; use it only in automation that already reviewed a plan.
+      - **`apply tfplan`** executes exactly the saved plan, without prompting. That's how CI pipelines guarantee that what was reviewed is what runs: plan in one step, human approval, then apply the saved file.
+
+      After applying, Terraform records the results in **state**.
+
+      ### Housekeeping commands
+
+      | Command | Does |
+      |---|---|
+      | `terraform fmt` | Rewrites files into canonical style |
+      | `terraform validate` | Checks syntax and internal consistency, without calling any API |
+      | `terraform destroy` | Plans and applies the deletion of everything the configuration manages |
+
+      `validate` is fast and safe for pre-commit hooks, but it can't tell you whether AWS will accept the change. Only `plan` (and ultimately `apply`) talks to the provider.
+    cards:
+    - slug: init-does
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        You clone a Terraform repo for the first time. Which command must run before `plan`?
+      choices:
+      - '`terraform init`'
+      - '`terraform apply`'
+      - '`terraform validate`'
+      - '`terraform fmt`'
+      correct: 0
+      back_md: |
+        `init` installs the providers and configures the backend where state lives. `plan` can't run without them.
+      source: https://developer.hashicorp.com/terraform/cli/commands/init
+    - slug: plan-does
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        What does `terraform plan` do?
+      choices:
+      - Shows the changes Terraform would make to match the configuration, without making them
+      - Applies the configuration to your AWS account
+      - Downloads the providers the configuration needs
+      - Rewrites `.tf` files into canonical formatting
+      correct: 0
+      back_md: |
+        `plan` is a dry run: it refreshes, compares configuration with state and real infrastructure, and prints the diff. `init` downloads providers, `apply` makes changes and `fmt` formats code.
+      source: https://developer.hashicorp.com/terraform/cli/commands/plan
+    - slug: lockfile-commit
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        What should you do with `.terraform.lock.hcl`?
+      choices:
+      - Commit it, so everyone uses the same provider versions and upgrades are reviewed
+      - Add it to `.gitignore`, like the `.terraform/` directory
+      - Delete it before every `init`
+      - Edit it by hand to pin module versions
+      correct: 0
+      back_md: |
+        The lock file records the provider versions `init` selected. Committing it makes runs reproducible. It doesn't track modules, and `.terraform/` (the downloaded plugins) is what you ignore.
+      source: https://developer.hashicorp.com/terraform/language/files/dependency-lock
+    - slug: validate-vs-plan
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        `terraform validate` passes, but `plan` fails because an AMI ID doesn't exist. Why didn't `validate` catch it?
+      choices:
+      - '`validate` only checks syntax and internal consistency; it never calls the provider''s API'
+      - '`validate` only checks files changed since the last commit'
+      - '`validate` skips resources that have a `count`'
+      - The AMI must be declared in `.terraform.lock.hcl`
+      correct: 0
+      back_md: |
+        `validate` is an offline check. Whether an ID exists in AWS is only discovered when Terraform talks to the provider, during `plan` or `apply`.
+      source: https://developer.hashicorp.com/terraform/cli/commands/validate
+    - slug: forces-replacement
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        You change the `bucket` argument of an existing `aws_s3_bucket` from `acme-uploads` to `acme-files`. What does the plan show?
+      choices:
+      - 'The bucket must be replaced: destroyed and recreated, because a bucket can''t be renamed'
+      - An in-place update renaming the bucket
+      - No changes, because the name is only a label
+      - 'An error: `bucket` can''t appear in a plan'
+      correct: 0
+      back_md: |
+        S3 has no rename, so the provider can only delete the old bucket and create a new one: `bucket` is a forces-new-resource argument. Plans that replace data-holding resources deserve a careful read before `apply`.
+      source: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket
+    - slug: saved-plan
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 60000
+      front_md: |
+        Your pipeline runs `plan` on every pull request, a human approves, then a later job deploys. How do you guarantee the deploy does exactly what was approved?
+      choices:
+      - Save it with `plan -out=tfplan` and run `apply tfplan` in the deploy job
+      - Run `apply -auto-approve` in the deploy job
+      - Run `plan` again in the deploy job and compare the text
+      - Commit the plan output to the repository
+      correct: 0
+      back_md: |
+        A saved plan file is executed exactly, without a new plan. `apply -auto-approve` would compute a fresh plan, which may differ if anything changed in between. Treat the plan file as sensitive: it contains your variable values.
+      source: https://developer.hashicorp.com/terraform/cli/commands/apply
+  - slug: state
+    title: 'State: Terraform''s memory'
+    lesson_md: |
+      Terraform needs to know which real object each resource in your code manages. That mapping is **state**.
+
+      ### What state holds
+
+      For every resource address, such as `aws_s3_bucket.uploads`, state records the real object's ID and its attributes as of the last run. With it, `plan` can tell "this already exists, but versioning is off" from "this needs creating". Without it, Terraform would try to create everything again.
+
+      State is a JSON file. By default it's **local**: `terraform.tfstate` in your working directory. That's fine for experiments and wrong for teams:
+
+      - Teammates each have their own copy, so they overwrite each other's work. Committing it to Git doesn't fix that: copies go stale and conflict.
+      - State contains **secrets in plain text**: database passwords, generated keys, anything a resource returns. Marking a variable or output `sensitive` only hides it from CLI output; the value is still stored in state and plan files. **Never commit state to Git.**
+
+      ### Remote state
+
+      Teams use a **remote backend**, such as an S3 bucket:
+
+      ```hcl
+      terraform {
+        backend "s3" {
+          bucket       = "acme-terraform-state"
+          key          = "uploads/prod.tfstate"
+          region       = "us-east-1"
+          encrypt      = true
+          use_lockfile = true
+        }
+      }
+      ```
+
+      - **`encrypt = true`** enables server-side encryption of the state and lock files (set `kms_key_id` to use your own KMS key).
+      - **Access control** matters: whoever can read the state bucket can read your secrets.
+      - **Versioning** on the state bucket lets you recover an older state file if one gets damaged.
+
+      ### Locking
+
+      Two `apply`s at once against the same state can corrupt it. A backend **lock** makes the second run wait or fail. With the S3 backend, set **`use_lockfile = true`** and Terraform writes a `.tflock` object next to the state while it works. Older setups used a DynamoDB table (`dynamodb_table`) for locking; that still works but is **deprecated**.
+
+      ### Drift
+
+      Someone changes a resource in the console: say, adds a tag to the bucket. On the next `plan`, the refresh step notices the difference and Terraform proposes changing the bucket back to match your code. Your configuration is the source of truth.
+
+      If the outside change was intentional, either put it in the configuration, or use **`plan -refresh-only`** / **`apply -refresh-only`** to accept what's really out there into state (common after incident response). Refresh-only mode updates state and outputs; it never changes infrastructure.
+
+      ### Rules of thumb
+
+      1. Remote, encrypted, locked state from day one.
+      2. One state per environment (`prod`, `staging`), so a mistake in one can't touch the other.
+      3. Never edit state by hand. Terraform has commands for moving and importing resources when you need them.
+    cards:
+    - slug: state-purpose
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        What is Terraform state for?
+      choices:
+      - Mapping resources in your code to the real objects they manage
+      - Storing your AWS credentials between runs
+      - Caching provider plugin binaries
+      - Keeping a log of every past `apply`
+      correct: 0
+      back_md: |
+        State records which real object each resource address manages, plus its attributes. That's how Terraform knows whether to create, update or leave something alone. Credentials and plugins live elsewhere.
+      source: https://developer.hashicorp.com/terraform/language/state
+    - slug: default-backend
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        With no `backend` block, where does Terraform keep state?
+      choices:
+      - In a local `terraform.tfstate` file in the working directory
+      - In an S3 bucket Terraform creates automatically
+      - 'Nowhere: Terraform recomputes it from AWS every run'
+      - Inside `.terraform.lock.hcl`
+      correct: 0
+      back_md: |
+        The default backend is local. It works for one person experimenting; teams move to a remote backend so state is shared, locked and protected.
+      source: https://developer.hashicorp.com/terraform/language/state
+    - slug: state-in-git
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        Why should `terraform.tfstate` never be committed to Git?
+      choices:
+      - It can contain secrets in plain text, and copies in Git go stale and conflict
+      - Git can't store JSON files
+      - Terraform refuses to read state from a Git checkout
+      - It's regenerated on every `init`, so committing it is pointless
+      correct: 0
+      back_md: |
+        State stores attribute values in plain text, including passwords and keys. Shared state belongs in a remote, encrypted, access-controlled backend with locking.
+      source: https://developer.hashicorp.com/terraform/language/manage-sensitive-data
+    - slug: sensitive-not-hidden
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        A database password is passed through a variable marked `sensitive = true`. Is it kept out of state?
+      choices:
+      - 'No: `sensitive` only redacts CLI output; the value is still stored in state and plan files'
+      - 'Yes: sensitive values are never written to state'
+      - Yes, but only with the S3 backend
+      - Only if `encrypt = true` is set
+      correct: 0
+      back_md: |
+        `sensitive` controls display, not storage. Protect state with encryption and access control. (Terraform's newer `ephemeral` values are the way to keep something out of state entirely.)
+      source: https://developer.hashicorp.com/terraform/language/manage-sensitive-data
+    - slug: drift
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        A teammate adds a tag to a Terraform-managed bucket in the AWS console. What happens on your next `terraform plan`?
+      choices:
+      - Refresh detects the difference and the plan proposes removing the tag to match the code
+      - 'Nothing: Terraform only tracks changes it made itself'
+      - The plan fails until the tag is deleted by hand
+      - Terraform adds the tag to your `.tf` files
+      correct: 0
+      back_md: |
+        `plan` refreshes by default, so it sees drift. Your code is the source of truth. If the change should stay, add it to the configuration or accept it with a refresh-only run.
+      source: https://developer.hashicorp.com/terraform/cli/commands/plan
+    - slug: refresh-only
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 60000
+      front_md: |
+        During an incident, an engineer resized a resource in the console, and the change should stay for now. You don't want the next apply to revert it, and you don't want to change infrastructure. What do you run?
+      choices:
+      - '`terraform apply -refresh-only`, to record the real values in state, then update the code'
+      - '`terraform apply -auto-approve`'
+      - '`terraform plan -refresh=false`'
+      - Delete the state file and run `init`
+      correct: 0
+      back_md: |
+        Refresh-only mode updates state and outputs to match reality and never changes infrastructure. A normal apply would revert the console change; `-refresh=false` just hides the drift.
+      source: https://developer.hashicorp.com/terraform/cli/commands/plan
+    - slug: s3-backend-locking
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 60000
+      front_md: |
+        Two engineers ran `apply` at the same time against shared S3 state, and the state got corrupted. In current Terraform, how do you stop it happening again?
+      choices:
+      - Set `use_lockfile = true` in the S3 backend so Terraform writes a lock object beside the state
+      - Add a DynamoDB table with `dynamodb_table`, the only way to lock S3 state
+      - Enable versioning on the state bucket, which prevents concurrent writes
+      - Switch to local state, which is always locked
+      correct: 0
+      back_md: |
+        The S3 backend locks natively with a `.tflock` object. DynamoDB-based locking still works but is deprecated. Versioning helps you recover a damaged state file, but doesn't stop two writers.
+      source: https://developer.hashicorp.com/terraform/language/backend/s3
+  - slug: resources
+    title: Resources, references and dependencies
+    lesson_md: |
+      ### Blocks you'll write every day
+
+      ```hcl
+      provider "aws" {
+        region = var.region
+      }
+
+      variable "region" {
+        type    = string
+        default = "us-east-1"
+      }
+
+      resource "aws_s3_bucket" "uploads" {
+        bucket = "acme-uploads"
+      }
+
+      resource "aws_s3_bucket_versioning" "uploads" {
+        bucket = aws_s3_bucket.uploads.id
+        versioning_configuration { status = "Enabled" }
+      }
+
+      output "bucket_name" {
+        value = aws_s3_bucket.uploads.id
+      }
+      ```
+
+      - **`resource "TYPE" "NAME"`** declares something Terraform creates and manages. Its **address** is `TYPE.NAME`: `aws_s3_bucket.uploads`.
+      - **`variable`** is an input. Read it as `var.region`. A variable **without a default** must be given a value; if none is supplied, Terraform **prompts** for it before planning (and CI, which can't answer prompts, fails). Values usually come from `.tfvars` files, `-var` flags or `TF_VAR_<name>` environment variables.
+      - **`output`** publishes a value after apply: for people (`terraform output`) or for other configurations.
+      - **`locals`** names an expression you reuse inside the configuration (`local.name`).
+
+      ### References
+
+      To use one resource's attribute in another, write `<TYPE>.<NAME>.<ATTRIBUTE>`:
+
+      - `aws_s3_bucket.uploads.id`: for this resource, the bucket's **name**.
+      - `aws_s3_bucket.uploads.arn`: its ARN, `arn:aws:s3:::acme-uploads`.
+
+      The prefixes matter: `var.` for variables, `local.` for locals, `data.` for data sources, and **no prefix** for managed resources.
+
+      ### Dependencies
+
+      Terraform builds a graph and creates things in parallel where it can. A **reference is a dependency**: because the versioning resource reads `aws_s3_bucket.uploads.id`, Terraform creates the bucket first, and destroys it last. You don't declare this; it falls out of the reference.
+
+      **`depends_on`** is for dependencies Terraform can't see: resource B relies on resource A's *behavior* without reading any of A's attributes. The classic case is a permission that a service checks when another resource is created. HashiCorp calls `depends_on` a **last resort**, because it makes plans more conservative.
+
+      ```hcl
+      resource "aws_s3_bucket_notification" "uploads" {
+        # S3 checks the invoke permission when this is created,
+        # but nothing here references the permission.
+        depends_on = [aws_lambda_permission.s3_invoke]
+        # ...
+      }
+      ```
+
+      ### Data sources
+
+      A **data source** *reads* something that exists outside this configuration, without managing it:
+
+      ```hcl
+      data "aws_availability_zones" "available" {
+        state = "available"
+      }
+      # data.aws_availability_zones.available.names -> ["us-east-1a", "us-east-1b", ...]
+      ```
+
+      Use them for lookups: AZs in a Region, the current account ID, an AMI, a VPC another team owns. Deleting a data source block never deletes anything in AWS.
+    cards:
+    - slug: reference-syntax
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        How do you pass the bucket name of `resource "aws_s3_bucket" "uploads"` to another resource?
+      choices:
+      - '`aws_s3_bucket.uploads.id`'
+      - '`var.aws_s3_bucket.uploads.id`'
+      - '`resource.uploads.id`'
+      - '`data.aws_s3_bucket.uploads.id`'
+      correct: 0
+      back_md: |
+        Managed resources are referenced as `<TYPE>.<NAME>.<ATTRIBUTE>` with no prefix. `var.` is for input variables and `data.` for data sources. For `aws_s3_bucket`, `id` is the bucket name.
+      source: https://developer.hashicorp.com/terraform/language/expressions/references
+    - slug: outputs-purpose
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        What is an `output` block for?
+      choices:
+      - Exposing a value, such as a bucket name, to the CLI or to other configurations
+      - Writing a resource's attributes to a local file
+      - Declaring a value the user must supply at plan time
+      - Forcing a resource to be created last
+      correct: 0
+      back_md: |
+        Outputs publish values after apply. Values the user supplies are input variables.
+      source: https://developer.hashicorp.com/terraform/language/values/outputs
+    - slug: var-no-default
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        A `variable` has no `default` and no value is supplied by any file, flag or environment variable. What happens when you run `terraform plan` in a terminal?
+      choices:
+      - Terraform prompts you for the value before planning
+      - Terraform uses an empty string
+      - The variable is ignored
+      - Terraform picks the value from the last apply
+      correct: 0
+      back_md: |
+        Required variables must get a value. Interactively, Terraform asks; in CI there's nobody to answer, so supply values through `.tfvars`, `-var` or `TF_VAR_` environment variables.
+      source: https://developer.hashicorp.com/terraform/language/values/variables
+    - slug: implicit-dependency
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        `aws_lambda_function.processor` sets `role = aws_iam_role.exec.arn`. Nothing else links them. In what order does Terraform create them?
+      choices:
+      - The role first, because the reference creates an implicit dependency
+      - In parallel, because there's no `depends_on`
+      - In the order they appear in the file
+      - Alphabetically by resource type
+      correct: 0
+      back_md: |
+        Any reference to another resource's attribute is a dependency edge, so the role is created first. `depends_on` isn't needed.
+      source: https://developer.hashicorp.com/terraform/language/meta-arguments/depends_on
+    - slug: data-source
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        What does `data "aws_availability_zones" "available" { state = "available" }` do?
+      choices:
+      - Reads the Region's available AZs without creating or managing anything
+      - Creates new availability zones in the account
+      - Pins the configuration to a fixed list of AZs forever
+      - Imports existing subnets into state
+      correct: 0
+      back_md: |
+        Data sources read information from outside the configuration. Removing the block never deletes anything.
+      source: https://developer.hashicorp.com/terraform/language/data-sources
+    - slug: depends-on-when
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 60000
+      front_md: |
+        When is `depends_on` the right tool?
+      choices:
+      - When a resource relies on another's behavior but doesn't reference any of its attributes
+      - Whenever one resource uses another resource's ID
+      - On every resource, to make the apply order explicit
+      - To make Terraform run independent resources in parallel
+      correct: 0
+      back_md: |
+        References already order resources. `depends_on` covers hidden dependencies, like a permission a service validates when another resource is created. It's a last resort because it makes plans more conservative.
+      source: https://developer.hashicorp.com/terraform/language/meta-arguments/depends_on
+  - slug: count-and-for-each
+    title: 'Many copies: count and for_each'
+    lesson_md: |
+      You often need several near-identical resources: a subnet per Availability Zone, a bucket per environment. Terraform has two meta-arguments for this. A resource can use **one or the other, never both**.
+
+      ### `count`: a number of copies
 
       ```hcl
       resource "aws_subnet" "private" {
-        count      = 2
-        vpc_id     = aws_vpc.main.id
-        cidr_block = "10.0.1.0/24"
+        count             = 2
+        vpc_id            = aws_vpc.main.id
+        availability_zone = var.azs[count.index]
+        cidr_block        = cidrsubnet(aws_vpc.main.cidr_block, 8, count.index + 1)
       }
       ```
-    choices:
-    - Both instances request the same CIDR block, and subnets in a VPC can't overlap
-    - '`count` can''t be used on `aws_subnet`'
-    - '`vpc_id` must be wrapped in `depends_on`'
-    - A /24 is too small to be a subnet
-    correct: 0
-    back_md: |
-      Every instance gets identical arguments unless you vary them. Derive a distinct block per instance, e.g. `cidr_block = cidrsubnet(aws_vpc.main.cidr_block, 8, count.index + 1)`.
-    source: https://developer.hashicorp.com/terraform/language/functions/cidrsubnet
+
+      - Instances are numbered: `aws_subnet.private[0]`, `aws_subnet.private[1]`.
+      - Inside the block, `count.index` is the instance's number. Use it to make each copy different. **Every argument you don't vary is identical** across copies, which matters when values must be unique: subnets in one VPC can't have overlapping CIDR blocks, so identical blocks fail at apply.
+      - `cidrsubnet(prefix, newbits, netnum)` carves a sub-range: with a `/16` VPC, `cidrsubnet("10.0.0.0/16", 8, 1)` is `10.0.1.0/24`, and `netnum` 2 gives `10.0.2.0/24`.
+
+      **The catch: identity is position.** If `var.azs` is `["a", "b", "c"]` and you remove `"a"`, the old `[1]` ("b") becomes `[0]`, `[2]` becomes `[1]`, and the last one disappears. Terraform sees changed arguments at every position and plans to **replace** subnets that didn't conceptually change.
+
+      ### `for_each`: one copy per key
+
+      ```hcl
+      resource "aws_subnet" "private" {
+        for_each          = toset(var.azs)
+        vpc_id            = aws_vpc.main.id
+        availability_zone = each.key
+        cidr_block        = var.cidr_by_az[each.key]
+      }
+      ```
+
+      - `for_each` takes a **map** or a **set of strings**. It doesn't convert lists for you: wrap a list in **`toset()`**.
+      - Instances are addressed by key: `aws_subnet.private["us-east-1a"]`.
+      - Inside the block, `each.key` is the map key or set member; for a map, `each.value` is the map value for that key.
+      - Remove `"us-east-1a"` and only that subnet is destroyed: the others keep their keys.
+      - The keys must be known **before** Terraform touches anything remote. You can't key a `for_each` on an ID that only exists after apply.
+
+      ```hcl
+      variable "buckets" {
+        type    = map(string)
+        default = { logs = "STANDARD_IA", uploads = "STANDARD" }
+      }
+      resource "aws_s3_bucket" "this" {
+        for_each = var.buckets
+        bucket   = "acme-${each.key}"   # acme-logs, acme-uploads
+        # each.value is "STANDARD_IA" for logs
+      }
+      ```
+
+      ### Which one?
+
+      | Use | When |
+      |---|---|
+      | `count` | Identical copies, or an on/off switch: `count = var.enabled ? 1 : 0` |
+      | `for_each` | Copies that differ in a meaningful way and must keep a stable identity |
+
+      Referencing many instances: `[for s in aws_subnet.private : s.id]` builds a list of IDs from either form.
+    cards:
+    - slug: both-not-allowed
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        Can one resource block use both `count` and `for_each`?
+      choices:
+      - No, a block uses one or the other
+      - Yes, `for_each` runs inside each `count` copy
+      - Yes, but only on data sources
+      - Only if `count` is 1
+      correct: 0
+      back_md: |
+        Terraform rejects a block with both. Use `for_each` over a map when you need a richer structure.
+      source: https://developer.hashicorp.com/terraform/language/meta-arguments/for_each
+    - slug: foreach-address
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        `aws_subnet.private` uses `for_each = toset(["us-east-1a", "us-east-1b"])`. What's the address of the first AZ's subnet?
+      choices:
+      - '`aws_subnet.private["us-east-1a"]`'
+      - '`aws_subnet.private[0]`'
+      - '`aws_subnet.private.us-east-1a`'
+      - '`aws_subnet.us-east-1a`'
+      correct: 0
+      back_md: |
+        `for_each` instances are addressed by key in brackets. Numeric indexes are for `count`.
+      source: https://developer.hashicorp.com/terraform/language/meta-arguments/for_each
+    - slug: foreach-list
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        `for_each = var.azs`, where `var.azs` is a `list(string)`, fails to plan. What's the fix?
+      choices:
+      - '`for_each = toset(var.azs)`'
+      - '`count = var.azs`'
+      - '`for_each = var.azs[*]`'
+      - Add `depends_on = [var.azs]`
+      correct: 0
+      back_md: |
+        `for_each` accepts a map or a set of strings and doesn't convert lists implicitly, so wrap the list in `toset()`.
+      source: https://developer.hashicorp.com/terraform/language/meta-arguments/for_each
+    - slug: each-value
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        `for_each = { logs = "STANDARD_IA", uploads = "STANDARD" }` with `bucket = "acme-${each.key}"`. For the `logs` instance, what are the bucket name and `each.value`?
+      choices:
+      - '`acme-logs` and `"STANDARD_IA"`'
+      - '`acme-STANDARD_IA` and `"logs"`'
+      - '`acme-0` and `"logs"`'
+      - '`acme-logs` and `0`'
+      correct: 0
+      back_md: |
+        For a map, `each.key` is the key and `each.value` is that key's value.
+      source: https://developer.hashicorp.com/terraform/language/meta-arguments/for_each
+    - slug: count-index-shift
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 60000
+      front_md: |
+        Subnets use `count = length(var.azs)` with `availability_zone = var.azs[count.index]`. You remove the first AZ from the list. What does the plan show?
+      choices:
+      - The remaining subnets shift index, so Terraform wants to replace them
+      - Only the subnet in the removed AZ is destroyed
+      - Nothing changes until you run `terraform init` again
+      - Terraform refuses to remove an availability zone
+      correct: 0
+      back_md: |
+        `count` instances are identified by position. Remove item 0 and every later instance gets a different AZ, so it must be replaced. `for_each = toset(var.azs)` keys instances by AZ name, so only the removed one goes.
+      source: https://developer.hashicorp.com/terraform/language/meta-arguments/count
+    - slug: count-same-cidr
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 90000
+      front_md: |
+        This fails on apply. Why?
+
+        ```hcl
+        resource "aws_subnet" "private" {
+          count      = 2
+          vpc_id     = aws_vpc.main.id
+          cidr_block = "10.0.1.0/24"
+        }
+        ```
+      choices:
+      - Both instances request the same CIDR block, and subnets in a VPC can't overlap
+      - '`count` can''t be used on `aws_subnet`'
+      - '`vpc_id` must be wrapped in `depends_on`'
+      - A /24 is too small to be a subnet
+      correct: 0
+      back_md: |
+        Subnet CIDR blocks in one VPC can't overlap, and arguments you don't vary are identical across copies. Derive a distinct block per instance, e.g. `cidr_block = cidrsubnet(aws_vpc.main.cidr_block, 8, count.index + 1)`.
+      source: https://developer.hashicorp.com/terraform/language/functions/cidrsubnet
 - slug: iam-essentials
   section: 1
   name: IAM essentials
@@ -805,258 +1201,663 @@ decks:
 - slug: s3-storage
   section: 3
   name: S3
-  description: Objects, large uploads, encryption, public access, versioning and events.
-  lesson_md: |
-    ## Buckets and objects
-
-    S3 stores **objects** (bytes plus metadata) under **keys** in a **bucket**. Keys look like paths (`incoming/2026/report.pdf`), but they're flat strings: "folders" are just prefixes. S3 has **strong read-after-write consistency**: once a write succeeds, reads return it.
-
-    ## Large files
-
-    A single `PutObject` maxes out at **5 GB**, and objects can be up to **48.8 TiB** (about 50 TB). AWS recommends **multipart upload** from about **100 MB**: parts upload in parallel and failed parts retry on their own. Parts of abandoned uploads are still billed until you abort them. A lifecycle rule with `AbortIncompleteMultipartUpload` cleans them up.
-
-    ## Safe defaults
-
-    - **Encryption:** since January 2023, every new object is encrypted with **SSE-S3** at no cost. Choose **SSE-KMS** to control the key; **S3 Bucket Keys** cut the KMS request cost.
-    - **Block Public Access (BPA):** four settings that override any policy or ACL granting public access. Set at the account and the bucket; the **most restrictive** combination wins.
-    - **Versioning:** keeps every version of an object. A plain delete adds a **delete marker** and older versions stay (and keep costing) until a lifecycle rule expires them.
-
-    ## Events
-
-    S3 can notify **SNS, SQS (standard, not FIFO), Lambda or EventBridge** when objects are created or removed. Filter by **prefix** and **suffix**, and by event type:
-
-    - `s3:ObjectCreated:Put`, `:Post`, `:Copy`, `:CompleteMultipartUpload`, or `s3:ObjectCreated:*` for all of them.
-
-    Notifications are delivered **at least once**, usually within seconds, so consumers must be **idempotent**.
+  description: Buckets, security, large uploads and lifecycle, and event notifications.
+  reviewed: '2026-12-10'
   builds_on:
   - iam-essentials
-  reviewed: '2026-12-09'
-  cards:
-  - slug: default-encryption
-    kind: static
-    answer_type: choice
-    difficulty: 1
-    target_ms: 25000
-    front_md: |
-      You create a bucket and upload a file without specifying encryption. Is it encrypted at rest?
-    choices:
-    - Yes, with SSE-S3, applied to all new uploads by default
-    - No, encryption must be turned on per bucket
-    - Only if the bucket has versioning
-    - Yes, but only with a KMS key you create
-    correct: 0
-    back_md: |
-      Since January 5, 2023, S3 encrypts every new object with S3-managed keys (SSE-S3) at no extra cost. SSE-KMS is an option when you want to control the key.
-    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/default-bucket-encryption.html
-  - slug: bpa-purpose
-    kind: static
-    answer_type: choice
-    difficulty: 1
-    target_ms: 25000
-    front_md: |
-      What does S3 Block Public Access do?
-    choices:
-    - Overrides bucket policies and ACLs that would grant public access
-    - Encrypts objects so the public can't read them
-    - Blocks access from outside the VPC
-    - Requires MFA for every request
-    correct: 0
-    back_md: |
-      BPA is a guardrail on top of policies and ACLs. Even if someone writes a public bucket policy, BPA can refuse or neutralize it.
-    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html
-  - slug: versioning-purpose
-    kind: static
-    answer_type: choice
-    difficulty: 1
-    target_ms: 25000
-    front_md: |
-      What does turning on versioning give you?
-    choices:
-    - Every version of every object is kept, so overwrites and deletes can be recovered
-    - Automatic backups to another Region
-    - Faster reads of recent objects
-    - Locking objects so they can't be deleted
-    correct: 0
-    back_md: |
-      With versioning, an overwrite creates a new version and a delete adds a delete marker. Earlier versions remain until you remove them. Locking is a separate feature (Object Lock).
-    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/Versioning.html
-  - slug: multipart-threshold
-    kind: static
-    answer_type: choice
-    difficulty: 1
-    target_ms: 25000
-    front_md: |
-      From roughly what object size does AWS recommend multipart upload?
-    choices:
-    - 100 MB
-    - 5 MB
-    - 1 GB
-    - 5 GB
-    correct: 0
-    back_md: |
-      Multipart is a best practice from about 100 MB. It's required above 5 GB, the single-PUT maximum.
-    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpuoverview.html
-  - slug: consistency
-    kind: static
-    answer_type: choice
-    difficulty: 1
-    target_ms: 25000
-    front_md: |
-      Right after a successful PUT of a new object, a GET for the same key is issued. What does it return?
-    choices:
-    - 'The new object: S3 has strong read-after-write consistency'
-    - Possibly a 404 for a few seconds
-    - The object, but only from the same client
-    - An error until replication finishes
-    correct: 0
-    back_md: |
-      S3 is strongly consistent for reads after writes and deletes, including list operations.
-    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html#ConsistencyModel
-  - slug: bpa-most-restrictive
-    kind: static
-    answer_type: choice
-    difficulty: 2
-    target_ms: 40000
-    front_md: |
-      Block Public Access is on at the account level and off on one bucket. That bucket's policy grants public read. Is the bucket public?
-    choices:
-    - 'No: S3 applies the most restrictive combination of account and bucket settings'
-    - 'Yes: bucket settings override account settings'
-    - Yes, until the account setting propagates in 24 hours
-    - Only for objects uploaded after the policy
-    correct: 0
-    back_md: |
-      Account, bucket and access-point BPA settings combine. The most restrictive wins.
-    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html
-  - slug: events-at-least-once
-    kind: static
-    answer_type: choice
-    difficulty: 2
-    target_ms: 40000
-    front_md: |
-      How are S3 event notifications delivered?
-    choices:
-    - At least once, so the same event can arrive more than once
-    - Exactly once, in order
-    - At most once; some may be lost
-    - Exactly once, but only to Lambda
-    correct: 0
-    back_md: |
-      S3 designs notifications for at-least-once delivery. Handlers must tolerate duplicates.
-    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html
-  - slug: abort-mpu
-    kind: static
-    answer_type: choice
-    difficulty: 2
-    target_ms: 40000
-    front_md: |
-      Your storage bill includes parts of multipart uploads that clients started and never finished. How do you stop paying for them automatically?
-    choices:
-    - A lifecycle rule with `AbortIncompleteMultipartUpload` after N days
-    - Turn on versioning
-    - Enable S3 Bucket Keys
-    - 'Nothing: incomplete uploads are free'
-    correct: 0
-    back_md: |
-      Uploaded parts are billed until the upload is completed or aborted. AWS recommends a lifecycle rule to abort stragglers.
-    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpuoverview.html
-  - slug: bucket-keys
-    kind: static
-    answer_type: choice
-    difficulty: 2
-    target_ms: 40000
-    front_md: |
-      A high-traffic bucket uses SSE-KMS and the KMS request bill is large. What reduces it?
-    choices:
-    - Enable S3 Bucket Keys
-    - Switch to SSE-C
-    - Turn on versioning
-    - Use a key in another Region
-    correct: 0
-    back_md: |
-      Bucket Keys let S3 reuse a bucket-level key and call KMS far less often.
-    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/default-bucket-encryption.html
-  - slug: fifo-not-supported
-    kind: static
-    answer_type: choice
-    difficulty: 2
-    target_ms: 40000
-    front_md: |
-      Which of these can **not** be a direct destination for an S3 event notification?
-    choices:
-    - An SQS FIFO queue
-    - A Lambda function
-    - An SNS topic
-    - An SQS standard queue
-    correct: 0
-    back_md: |
-      FIFO queues aren't supported directly. Route through EventBridge if you need one.
-    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html
-  - slug: single-put-limit
-    kind: static
-    answer_type: choice
-    difficulty: 2
-    target_ms: 40000
-    front_md: |
-      A client uploads a 20 GB file with a single `PutObject` call. What happens?
-    choices:
-    - 'It fails: a single PUT is limited to 5 GB, so this needs multipart upload'
-    - It succeeds, but slowly
-    - S3 splits it into parts automatically
-    - It succeeds only with Transfer Acceleration
-    correct: 0
-    back_md: |
-      One PUT can be at most 5 GB. Larger objects (up to 48.8 TiB) must use multipart upload. SDK high-level transfer helpers do this for you.
-    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/upload-objects.html
-  - slug: multipart-event-missed
-    kind: static
-    answer_type: choice
-    difficulty: 3
-    target_ms: 60000
-    front_md: |
-      The notification filter is `s3:ObjectCreated:Put` on prefix `incoming/`. Small files trigger the processor; large files uploaded with the SDK's transfer manager never do. Why?
-    choices:
-    - Large files arrive via multipart upload, which emits `ObjectCreated:CompleteMultipartUpload`, not
-      `Put`
-    - Lambda can't be triggered by objects over 5 GB
-    - Large files take too long, so the notification expires
-    - The prefix filter only matches objects under 100 MB
-    correct: 0
-    back_md: |
-      Each creation API has its own event type. Use `s3:ObjectCreated:*` to catch every way an object can be created.
-    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/notification-how-to-event-types-and-destinations.html
-  - slug: delete-marker
-    kind: static
-    answer_type: choice
-    difficulty: 3
-    target_ms: 60000
-    front_md: |
-      In a **versioned** bucket, you delete `report.pdf` without a version ID. What happens to storage costs?
-    choices:
-    - 'They don''t drop: S3 adds a delete marker and the previous versions remain'
-    - 'They drop immediately: the object is gone'
-    - They drop after 30 days automatically
-    - The delete fails in a versioned bucket
-    correct: 0
-    back_md: |
-      A simple delete in a versioned bucket only adds a delete marker (itself tiny). Use lifecycle rules to expire noncurrent versions, or delete specific version IDs.
-    source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/DeleteMarker.html
-  - slug: same-bucket-loop
-    kind: static
-    answer_type: choice
-    difficulty: 3
-    target_ms: 60000
-    front_md: |
-      A Lambda processes every new object and writes a thumbnail back to the **same** bucket. The notification has no prefix filter. What happens?
-    choices:
-    - Each thumbnail triggers the function again, creating a recursive loop
-    - S3 ignores objects written by Lambda
-    - The thumbnail overwrites the original
-    - 'Nothing: notifications only fire for user uploads'
-    correct: 0
-    back_md: |
-      The function's own writes are new objects too. Lambda's recursive loop detection (on by default, with supported SDKs) stops the chain after about 16 invocations, but you still pay for them and the output is wrong. Use separate buckets, or filter the trigger to an input prefix such as `incoming/` and write output elsewhere.
-    source: https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html
+  sections:
+  - slug: buckets-and-objects
+    title: Buckets, keys and storage classes
+    lesson_md: |
+      ### Buckets
+
+      A **bucket** is a container for objects, created in one AWS Region. Two facts about names catch people out:
+
+      - **Names are global.** A general purpose bucket name must be unique across **all AWS accounts** in the partition (the normal `aws` partition, for example). If another account owns `uploads`, you can't have it. Names are 3–63 characters of lowercase letters, numbers, hyphens and periods.
+      - **Names are permanent.** You can't rename a bucket or move it to another Region. To "rename", create a new bucket and copy the objects across.
+
+      To avoid name collisions, AWS now offers an optional **account regional namespace**: names ending in your account ID and Region (`...-111122223333-us-east-1-an`) that only your account can ever create. AWS recommends it for new buckets.
+
+      ### Objects and keys
+
+      An **object** is bytes plus metadata (content type, custom headers), stored under a **key**: `incoming/2026/report.pdf`. Keys look like paths, but S3 is **flat**: there are no real folders. `incoming/2026/` is just a **prefix** that many keys share. The console draws folders from the `/` characters, and listing APIs can filter by prefix, but nothing exists between the bucket and the key.
+
+      This is why prefixes are the main tool for organizing and filtering: lifecycle rules, permissions (`acme-uploads/incoming/*`) and event notifications all match on prefix.
+
+      ### Consistency
+
+      S3 is **strongly consistent**: after a successful PUT, any GET, HEAD or LIST returns the new data. Overwrites and deletes are reflected immediately too. Older documentation describing "eventual consistency" for S3 is out of date.
+
+      ### Storage classes
+
+      Every object has a **storage class**, a trade-off between storage price, retrieval cost and access speed:
+
+      | Class | For | Catches |
+      |---|---|---|
+      | **Standard** | Frequently accessed data | Highest storage price |
+      | **Standard-IA** / **One Zone-IA** | Infrequent access, still instant | **30-day minimum** storage charge, **128 KB minimum** billable size, **per-GB retrieval fee**. One Zone-IA keeps data in a single AZ |
+      | **Intelligent-Tiering** | Unknown or changing access patterns | Small monitoring fee per object; moves objects between tiers automatically, **no retrieval fees**; objects under 128 KB aren't auto-tiered |
+      | **Glacier Flexible Retrieval**, **Glacier Deep Archive** | Archives | Archived: GetObject and CopyObject fail until you **restore** the object (Flexible Retrieval: minutes to hours; Deep Archive: hours) |
+
+      Two consequences for an uploads pipeline:
+
+      - Small objects in Standard-IA are billed as 128 KB each, and anything deleted within 30 days is billed for 30 days. IA suits large files that stay put.
+      - If you don't know how often files will be read, Intelligent-Tiering avoids guessing.
+
+      You choose the class per object at upload, or move objects automatically with **lifecycle rules** (chapter 3).
+    cards:
+    - slug: bucket-name-global
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        You try to create a bucket called `uploads` in your own, empty AWS account and get an error that the name is taken. Why?
+      choices:
+      - General purpose bucket names are unique across all AWS accounts in the partition
+      - Bucket names must include your account ID
+      - '`uploads` is a reserved word in S3'
+      - You can only create one bucket per Region
+      correct: 0
+      back_md: |
+        Bucket names share one global namespace, so another account already owns `uploads`. The optional account regional namespace (names ending in your account ID and Region) avoids collisions.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucketnamingrules.html
+    - slug: keys-are-flat
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        How does S3 store `incoming/2026/report.pdf`?
+      choices:
+      - As one object whose key is the whole string; `incoming/2026/` is just a shared prefix
+      - As a file inside two nested folders
+      - As an object in a sub-bucket named `incoming`
+      - Split into three objects, one per path segment
+      correct: 0
+      back_md: |
+        S3's namespace is flat. Folders in the console are drawn from `/` in keys, and APIs filter by prefix, but no folder objects are needed.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-keys.html
+    - slug: consistency
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        Right after a successful PUT of a new object, a GET for the same key is issued. What does it return?
+      choices:
+      - 'The new object: S3 has strong read-after-write consistency'
+      - Possibly a 404 for a few seconds
+      - The object, but only from the same client
+      - An error until replication finishes
+      correct: 0
+      back_md: |
+        S3 is strongly consistent for reads after writes, overwrites and deletes, including list operations.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html#ConsistencyModel
+    - slug: rename-bucket
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        Marketing wants the bucket `acme-uploads` renamed to `acme-files`. What's involved?
+      choices:
+      - Create `acme-files` and copy the objects across; buckets can't be renamed
+      - Call the S3 RenameBucket API
+      - Change the bucket's name tag
+      - Rename it in the console; existing URLs redirect automatically
+      correct: 0
+      back_md: |
+        A bucket's name and Region are fixed at creation. Moving data to a new bucket is the only way.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucketnamingrules.html
+    - slug: ia-small-objects
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        Thumbnails averaging 20 KB, often deleted within a week, are moved to Standard-IA to save money. The bill goes up. Why?
+      choices:
+      - IA bills each object as at least 128 KB and charges a 30-day minimum, plus retrieval fees
+      - Standard-IA costs more per GB than Standard
+      - IA objects are stored in two Regions
+      - Thumbnails can't be read from IA without a restore
+      correct: 0
+      back_md: |
+        Standard-IA suits large, long-lived, rarely read objects. Small or short-lived ones pay the minimums.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-class-intro.html
+    - slug: unknown-access
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        Users upload large files and nobody knows how often they'll be downloaded. Which storage class avoids guessing, without retrieval fees?
+      choices:
+      - S3 Intelligent-Tiering
+      - S3 Standard-IA
+      - S3 Glacier Deep Archive
+      - S3 One Zone-IA
+      correct: 0
+      back_md: |
+        Intelligent-Tiering moves objects between access tiers based on use, for a small monitoring fee per object and no retrieval fees.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-class-intro.html
+    - slug: glacier-read
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 60000
+      front_md: |
+        Old uploads were moved to Glacier Flexible Retrieval by a lifecycle rule. A user clicks download and the app's GetObject fails. What's the correct fix?
+      choices:
+      - Restore the object first (it takes minutes to hours), then read the restored copy
+      - Retry GetObject with a longer timeout
+      - Grant `s3:GetObject` on the Glacier storage class
+      - Copy the object to Standard with CopyObject, then read it immediately
+      correct: 0
+      back_md: |
+        Glacier Flexible Retrieval and Deep Archive objects are archived and must be restored before they can be read. The app needs a restore-and-notify flow for archived files.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-class-intro.html
+  - slug: securing-buckets
+    title: Securing a bucket
+    lesson_md: |
+      S3 is private by default. Most S3 data leaks come from someone switching off a guardrail. This chapter covers the four layers that keep a bucket private.
+
+      ### 1. Encryption at rest is automatic
+
+      Since January 5, 2023, S3 encrypts **every new object** with **SSE-S3** (keys managed by S3) at no extra cost and with no configuration. You can choose instead:
+
+      - **SSE-KMS**: encrypt with a key in AWS KMS. You control the key policy, can audit key use, and can revoke access by disabling the key. Every encrypt and decrypt is a KMS request, which costs money at high volume. **S3 Bucket Keys** fix that: S3 derives data keys from one bucket-level key and calls KMS far less often.
+      - **SSE-C**: you provide the key with every request. Rare.
+
+      Pick SSE-KMS when you need control over who can decrypt, separate from who can read the bucket.
+
+      ### 2. Block Public Access
+
+      **Block Public Access (BPA)** is four settings that **override** any policy or ACL that would make data public:
+
+      1. Block new public ACLs.
+      2. Ignore existing public ACLs.
+      3. Block new public bucket policies.
+      4. Restrict access to buckets that already have public policies.
+
+      BPA can be set at the **account** level and on each **bucket**. S3 applies the **most restrictive** combination: if the account blocks public access, turning BPA off on one bucket doesn't make it public. New buckets have all four on.
+
+      ### 3. ACLs are off: policies decide
+
+      Access Control Lists are S3's old per-object permission system. New buckets use the **Bucket owner enforced** setting for **Object Ownership**:
+
+      - ACLs are **disabled** and no longer affect access.
+      - The bucket owner owns every object, even ones uploaded by other accounts.
+      - Uploads that try to set an ACL (other than bucket-owner-full-control) fail with `AccessControlListNotSupported`.
+
+      Access is decided by **policies**: IAM policies on users and roles, and the **bucket policy** on the bucket. In the same account, either one allowing an action is enough, and an explicit **Deny** anywhere wins.
+
+      ### 4. Bucket policies as guardrails
+
+      A bucket policy is the place for rules that must hold whoever the caller is. The classic one refuses unencrypted transport:
+
+      ```json
+      {
+        "Sid": "DenyInsecureTransport",
+        "Effect": "Deny",
+        "Principal": "*",
+        "Action": "s3:*",
+        "Resource": [
+          "arn:aws:s3:::acme-uploads",
+          "arn:aws:s3:::acme-uploads/*"
+        ],
+        "Condition": { "Bool": { "aws:SecureTransport": "false" } }
+      }
+      ```
+
+      Note the two resource ARNs: `s3:*` includes bucket-level actions (matched by the bucket ARN) and object-level actions (matched by `bucket/*`).
+
+      ### In Terraform
+
+      ```hcl
+      resource "aws_s3_bucket_public_access_block" "uploads" {
+        bucket                  = aws_s3_bucket.uploads.id
+        block_public_acls       = true
+        ignore_public_acls      = true
+        block_public_policy     = true
+        restrict_public_buckets = true
+      }
+      ```
+
+      Declaring it explicitly documents intent and stops anyone from quietly switching it off in the console: the next `plan` would show the drift.
+    cards:
+    - slug: default-encryption
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        You create a bucket and upload a file without specifying encryption. Is it encrypted at rest?
+      choices:
+      - Yes, with SSE-S3, applied to all new uploads by default
+      - No, encryption must be turned on per bucket
+      - Only if the bucket has versioning
+      - Yes, but only with a KMS key you create
+      correct: 0
+      back_md: |
+        Since January 5, 2023, S3 encrypts every new object with S3-managed keys at no extra cost. SSE-KMS is the option when you want control over the key.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/default-bucket-encryption.html
+    - slug: bpa-purpose
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        What does S3 Block Public Access do?
+      choices:
+      - Overrides bucket policies and ACLs that would grant public access
+      - Encrypts objects so the public can't read them
+      - Blocks access from outside the VPC
+      - Requires MFA for every request
+      correct: 0
+      back_md: |
+        BPA is a guardrail on top of policies and ACLs. Even if someone writes a public bucket policy, BPA refuses or neutralizes it.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html
+    - slug: acls-disabled
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        A partner's upload script sets `x-amz-acl: public-read` and now fails with `AccessControlListNotSupported` on your new bucket. Why?
+      choices:
+      - 'New buckets use Bucket owner enforced: ACLs are disabled and requests setting them fail'
+      - The partner lacks `s3:PutObjectAcl`
+      - Block Public Access encrypts the request
+      - ACLs only work on versioned buckets
+      correct: 0
+      back_md: |
+        With ACLs disabled, access comes only from policies. Uploads must omit the ACL (or use bucket-owner-full-control).
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/about-object-ownership.html
+    - slug: bpa-most-restrictive
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        Block Public Access is on at the account level and off on one bucket. That bucket's policy grants public read. Is the bucket public?
+      choices:
+      - 'No: S3 applies the most restrictive combination of account and bucket settings'
+      - 'Yes: bucket settings override account settings'
+      - Yes, until the account setting propagates in 24 hours
+      - Only for objects uploaded after the policy
+      correct: 0
+      back_md: |
+        Account and bucket BPA settings combine and the most restrictive wins.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html
+    - slug: bucket-keys
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        A high-traffic bucket uses SSE-KMS and the KMS request bill is large. What reduces it?
+      choices:
+      - Enable S3 Bucket Keys
+      - Switch to SSE-C
+      - Turn on versioning
+      - Use a key in another Region
+      correct: 0
+      back_md: |
+        With Bucket Keys, S3 derives data keys from a bucket-level key and calls KMS far less often.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucket-key.html
+    - slug: secure-transport
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 90000
+      front_md: |
+        A security review asks you to refuse any plain-HTTP request to the bucket. Which bucket policy statement does it?
+      choices:
+      - Deny `s3:*` on the bucket ARN and `bucket/*` when `aws:SecureTransport` is `false`
+      - Allow `s3:*` only when `aws:SecureTransport` is `true`, on the bucket ARN only
+      - Deny `s3:GetObject` on `bucket/*` when `aws:SecureTransport` is `true`
+      - Turn on Block Public Access
+      correct: 0
+      back_md: |
+        An explicit Deny on insecure transport wins over every Allow. It needs both ARNs because `s3:*` covers bucket- and object-level actions. An Allow-only policy wouldn't stop other policies from allowing HTTP, and BPA is about public access, not transport.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/example-bucket-policies.html
+  - slug: large-files-and-lifecycle
+    title: Large files, versioning and lifecycle
+    lesson_md: |
+      ### Uploading large files
+
+      | Limit | Value |
+      |---|---|
+      | Single `PutObject` | up to **5 GB** |
+      | Largest object | **48.8 TiB** (AWS also quotes it as 50 TB) |
+      | Multipart part size | **5 MiB to 5 GiB** (the last part can be smaller) |
+      | Parts per upload | **10,000** |
+
+      **Multipart upload** splits an object into parts that upload independently and in parallel, then a final **CompleteMultipartUpload** call stitches them together. A failed part is retried alone instead of restarting the whole file. AWS recommends it from about **100 MB**, and anything over 5 GB requires it. The SDKs' high-level transfer helpers (e.g. the AWS CLI's `aws s3 cp`, or `upload_file` in boto3) switch to multipart automatically.
+
+      Part size × part count limits the object size: with 10,000 parts, 5 MiB parts top out around 50 GB, so very large uploads need bigger parts.
+
+      **Abandoned uploads cost money.** Until an upload is completed or aborted, its parts are stored and billed, but they don't show up as objects in listings. Clients on flaky connections leave these behind.
+
+      ### Versioning
+
+      With **versioning** enabled, a bucket keeps every version of every object:
+
+      - An **overwrite** creates a new version; the old one becomes **noncurrent**.
+      - A **delete without a version ID** doesn't remove anything: it adds a **delete marker** (itself tiny) that hides the object. The previous versions remain, and keep costing.
+      - Deleting a **specific version ID** removes that version permanently.
+
+      Versioning protects against accidental overwrites and deletes, and it's required for replication. Once enabled, it can be suspended but not removed.
+
+      ### Lifecycle rules
+
+      Lifecycle rules automate housekeeping, filtered by prefix, tags or object size:
+
+      | Action | Use it to |
+      |---|---|
+      | **Transition** | Move objects to a cheaper class after N days (e.g. Standard-IA after 30, Glacier after 180) |
+      | **Expiration** | Delete current objects after N days |
+      | **NoncurrentVersionExpiration** | Delete old versions N days after they become noncurrent: the cost control for versioned buckets |
+      | **AbortIncompleteMultipartUpload** | Clean up abandoned uploads N days after they start |
+
+      ```hcl
+      resource "aws_s3_bucket_lifecycle_configuration" "uploads" {
+        bucket = aws_s3_bucket.uploads.id
+
+        rule {
+          id     = "housekeeping"
+          status = "Enabled"
+          filter {}
+
+          abort_incomplete_multipart_upload { days_after_initiation = 7 }
+          noncurrent_version_expiration { noncurrent_days = 30 }
+        }
+      }
+      ```
+
+      Every bucket that accepts multipart uploads should have the abort rule. Every versioned bucket should have a noncurrent-version rule, or it grows forever.
+    cards:
+    - slug: multipart-threshold
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        From roughly what object size does AWS recommend multipart upload?
+      choices:
+      - 100 MB
+      - 5 MB
+      - 1 GB
+      - 5 GB
+      correct: 0
+      back_md: |
+        Multipart is a best practice from about 100 MB. It's required above 5 GB, the single-PUT maximum.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpuoverview.html
+    - slug: versioning-purpose
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        What does turning on versioning give you?
+      choices:
+      - Every version of every object is kept, so overwrites and deletes can be recovered
+      - Automatic backups to another Region
+      - Faster reads of recent objects
+      - Locking objects so they can't be deleted
+      correct: 0
+      back_md: |
+        With versioning, an overwrite creates a new version and a delete adds a delete marker. Earlier versions remain until you remove them.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/Versioning.html
+    - slug: single-put-limit
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        A client uploads a 20 GB file with a single `PutObject` call. What happens?
+      choices:
+      - 'It fails: a single PUT is limited to 5 GB, so this needs multipart upload'
+      - It succeeds, but slowly
+      - S3 splits it into parts automatically
+      - It succeeds only with Transfer Acceleration
+      correct: 0
+      back_md: |
+        One PUT can be at most 5 GB. Larger objects (up to 48.8 TiB) must use multipart upload; SDK transfer helpers do it for you.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/qfacts.html
+    - slug: part-math
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        A client uploads a 100 GB file using multipart with 5 MiB parts. What goes wrong?
+      choices:
+      - It needs about 20,000 parts, but an upload allows at most 10,000; use larger parts
+      - Parts must be at least 100 MB
+      - Multipart uploads can't exceed 5 GB
+      - 'Nothing: part size doesn''t matter'
+      correct: 0
+      back_md: |
+        Maximum object size through multipart is part size × 10,000. With 5 MiB parts that's about 50 GB.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/qfacts.html
+    - slug: abort-mpu
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        Your storage bill includes parts of multipart uploads that clients started and never finished. How do you stop paying for them automatically?
+      choices:
+      - A lifecycle rule with `AbortIncompleteMultipartUpload` after N days
+      - Turn on versioning
+      - Enable S3 Bucket Keys
+      - 'Nothing: incomplete uploads are free'
+      correct: 0
+      back_md: |
+        Uploaded parts are billed until the upload is completed or aborted, and they don't appear as objects. A lifecycle rule aborts stragglers.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpuoverview.html
+    - slug: delete-marker
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 60000
+      front_md: |
+        In a **versioned** bucket, you delete `report.pdf` without a version ID. What happens to storage costs?
+      choices:
+      - 'They don''t drop: S3 adds a delete marker and the previous versions remain'
+      - 'They drop immediately: the object is gone'
+      - They drop after 30 days automatically
+      - The delete fails in a versioned bucket
+      correct: 0
+      back_md: |
+        A simple delete in a versioned bucket only adds a delete marker (itself tiny). Expire noncurrent versions with a lifecycle rule, or delete specific version IDs.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/DeleteMarker.html
+    - slug: versioned-growth
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 60000
+      front_md: |
+        A versioned uploads bucket keeps growing although the app deletes old files. What's the right fix?
+      choices:
+      - Add a lifecycle rule with `NoncurrentVersionExpiration` so old versions are deleted after N days
+      - Disable versioning, which removes old versions
+      - Add an `Expiration` rule for current objects
+      - Enable Intelligent-Tiering
+      correct: 0
+      back_md: |
+        Deletes only add delete markers; noncurrent versions stay forever unless expired. Suspending versioning doesn't remove existing versions, and `Expiration` acts on current objects.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/lifecycle-configuration-examples.html
+  - slug: event-notifications
+    title: Event notifications
+    lesson_md: |
+      S3 can tell other services when something happens in a bucket. This is the trigger for the uploads pipeline.
+
+      ### Destinations
+
+      Notifications can go to:
+
+      - **Lambda** functions
+      - **SNS** topics
+      - **SQS standard** queues (**not FIFO** queues)
+      - **EventBridge**, which receives all events once enabled and can route them with rules, including to targets S3 can't reach directly
+
+      The destination must allow S3 to deliver to it: a Lambda **resource-based policy** allowing `s3.amazonaws.com`, or the queue's or topic's access policy. S3 checks this when you save the notification configuration, and rejects the configuration if it can't deliver.
+
+      ### Event types
+
+      You subscribe to specific event types:
+
+      | Type | Fires when |
+      |---|---|
+      | `s3:ObjectCreated:Put` | A single PUT upload completes |
+      | `s3:ObjectCreated:Post` | A browser form POST upload completes |
+      | `s3:ObjectCreated:Copy` | CopyObject creates an object |
+      | `s3:ObjectCreated:CompleteMultipartUpload` | A multipart upload is completed |
+      | `s3:ObjectCreated:*` | **Any** of the above |
+      | `s3:ObjectRemoved:*` | Deletes, including delete markers (lifecycle expirations don't emit these) |
+
+      The trap: an upload's event type depends on **how** it was uploaded. Large files from SDK transfer helpers arrive via multipart, so a `Put`-only subscription silently misses them. Use `s3:ObjectCreated:*` unless you have a reason not to.
+
+      ### Filters
+
+      Each configuration can filter by key **prefix** and **suffix** (`incoming/`, `.pdf`). Rules:
+
+      - **No wildcards**: `*` isn't allowed in a filter.
+      - For the **same event type**, filters may not **overlap**: two rules that could both match the same key are rejected when you save. A rule with no filter overlaps everything. Different event types may use the same prefix.
+
+      ### What a message contains
+
+      Each notification carries **metadata, not the object**: the bucket name and ARN, the object **key**, **size**, **eTag**, **versionId** (in versioned buckets) and a **sequencer**. Two details matter in code:
+
+      - The **key is URL-encoded**: `red flower.jpg` arrives as `red+flower.jpg`. Decode it before calling GetObject or HeadObject, or you'll get `NoSuchKey` for any key with spaces or special characters.
+      - Need content type or custom metadata? Call **HeadObject**; it returns metadata without downloading the body.
+
+      ### Delivery guarantees
+
+      - Delivery is **at least once**: the same event can arrive twice. Handlers must be **idempotent**.
+      - Events usually arrive within seconds, but **ordering isn't guaranteed**. For events on the **same key**, the greater **sequencer** value is the later event. Sequencers are hex strings of varying length, so left-pad the shorter one with zeros before comparing; store the last one per key and discard older events.
+
+      ### Recursive loops
+
+      If a function triggered by `ObjectCreated` writes its output back to the **same bucket and prefix**, each output triggers the function again. Lambda's recursive loop detection (on by default, with supported SDKs) stops the chain after about 16 invocations, but you pay for them and the output is wrong. Write outputs to a different prefix or bucket, and filter the trigger to the input prefix.
+    cards:
+    - slug: event-has-metadata
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        What does an S3 event notification contain?
+      choices:
+      - Metadata such as bucket, key, size and eTag, not the object's bytes
+      - The full object, base64-encoded
+      - The first 64 KB of the object
+      - Only the bucket name; the handler must list the bucket
+      correct: 0
+      back_md: |
+        Notifications describe the object. Fetch the bytes with GetObject, or just the metadata with HeadObject.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/notification-content-structure.html
+    - slug: events-at-least-once
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        How are S3 event notifications delivered?
+      choices:
+      - At least once, so the same event can arrive more than once
+      - Exactly once, in order
+      - At most once; some may be lost
+      - Exactly once, but only to Lambda
+      correct: 0
+      back_md: |
+        S3 designs notifications for at-least-once delivery. Handlers must tolerate duplicates.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html
+    - slug: fifo-not-supported
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        Which of these can **not** be a direct destination for an S3 event notification?
+      choices:
+      - An SQS FIFO queue
+      - A Lambda function
+      - An SNS topic
+      - An SQS standard queue
+      correct: 0
+      back_md: |
+        FIFO queues aren't supported directly. Route through EventBridge if you need one.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html
+    - slug: overlapping-filters
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        Bucket `acme-uploads` already has a notification with no filter for `s3:ObjectCreated:*`. Adding a second one for `ObjectCreated:*` with prefix `incoming/` fails. Why?
+      choices:
+      - Filters for the same event type can't overlap, and a rule with no filter overlaps everything
+      - A bucket can only have one notification
+      - Prefixes must end in `*`
+      - Lambda can't receive `ObjectCreated:*`
+      correct: 0
+      back_md: |
+        S3 rejects overlapping filters for the same event types when you save. Narrow the existing rule, or use different event types.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/notification-how-to-filtering.html
+    - slug: multipart-event-missed
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 60000
+      front_md: |
+        The notification filter is `s3:ObjectCreated:Put` on prefix `incoming/`. Small files trigger the processor; large files uploaded with the SDK's transfer manager never do. Why?
+      choices:
+      - Large files arrive via multipart upload, which emits `ObjectCreated:CompleteMultipartUpload`,
+        not `Put`
+      - Lambda can't be triggered by objects over 5 GB
+      - Large files take too long, so the notification expires
+      - The prefix filter only matches objects under 100 MB
+      correct: 0
+      back_md: |
+        Each creation API has its own event type. `s3:ObjectCreated:*` catches every way an object can be created.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/notification-how-to-event-types-and-destinations.html
+    - slug: url-encoded-key
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 60000
+      front_md: |
+        The processor works for `report.pdf` but HeadObject returns `NoSuchKey` for `Q3 report.pdf`, which definitely exists. What's wrong?
+      choices:
+      - The event's key is URL-encoded (`Q3+report.pdf`); decode it before calling S3
+      - Keys with spaces can't trigger notifications
+      - HeadObject needs the version ID for keys with spaces
+      - S3 is eventually consistent for keys with spaces
+      correct: 0
+      back_md: |
+        S3 URL-encodes keys in notification messages, so a space arrives as `+`. Decode with a URL-unquote (plus-to-space) before using the key.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/notification-content-structure.html
+    - slug: same-bucket-loop
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 60000
+      front_md: |
+        A Lambda processes every new object and writes a thumbnail back to the **same** bucket. The notification has no prefix filter. What happens?
+      choices:
+      - Each thumbnail triggers the function again, creating a recursive loop
+      - S3 ignores objects written by Lambda
+      - The thumbnail overwrites the original
+      - 'Nothing: notifications only fire for user uploads'
+      correct: 0
+      back_md: |
+        The function's writes are new objects too. Loop detection stops the chain after about 16 invocations, but you still pay for them. Filter the trigger to an input prefix and write output elsewhere.
+      source: https://docs.aws.amazon.com/lambda/latest/dg/invocation-recursion.html
 - slug: lambda-functions
   section: 4
   name: Lambda

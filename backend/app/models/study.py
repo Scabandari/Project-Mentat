@@ -53,6 +53,10 @@ class StudySession(UUIDPk, Base):
     pack_id: Mapped[UUID | None] = mapped_column(ForeignKey("packs.id", ondelete="CASCADE"))
     # Quiz only: the ordered cards to ask (a full deck, or the missed subset on a retake).
     card_ids: Mapped[list[UUID] | None] = mapped_column(ARRAY(PG_UUID(as_uuid=True)))
+    # Quiz only: the chapter quizzed, or None for a full-deck quiz.
+    section_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("deck_sections.id", ondelete="SET NULL")
+    )
     new_limit: Mapped[int] = mapped_column(SmallInteger)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

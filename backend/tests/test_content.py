@@ -11,6 +11,7 @@ from app.generators.registry import REGISTRY
 
 PACKS = load_packs()
 BY_SLUG = {p.slug: p for p in PACKS}
+CHAPTER_MIN_WORDS = 350
 QUIZ_DECKS = [
     (p, d) for p in PACKS for d in p.decks if (d.lesson_style or p.lesson_style) == "lesson_quiz"
 ]
@@ -18,7 +19,10 @@ QUIZ_DECKS = [
 
 def _active(p: PackDef) -> int:
     return sum(
-        1 for d in p.decks for c in d.cards if c.kind == "static" or c.generator_key in REGISTRY
+        1
+        for d in p.decks
+        for c in d.all_cards()
+        if c.kind == "static" or c.generator_key in REGISTRY
     )
 
 
@@ -30,7 +34,9 @@ def test_packs_validate() -> None:
 
 
 def test_every_registered_generator_is_used_by_a_card() -> None:
-    keys = {c.generator_key for p in PACKS for d in p.decks for c in d.cards if c.generator_key}
+    keys = {
+        c.generator_key for p in PACKS for d in p.decks for c in d.all_cards() if c.generator_key
+    }
     assert set(REGISTRY) <= keys
 
 
@@ -54,14 +60,20 @@ def test_lesson_quiz_decks_meet_the_authoring_bar(pack: PackDef, deck: object) -
     from app.content.loader import DeckDef
 
     assert isinstance(deck, DeckDef)
-    assert deck.lesson_md and len(deck.lesson_md.split()) >= 150, "needs a theory section"
+    if deck.sections:
+        # Chapters: each teaches enough to answer its own 5-7 questions (closed-book rule).
+        for sec in deck.sections:
+            words = len(sec.lesson_md.split())
+            assert words >= CHAPTER_MIN_WORDS, f"{deck.slug}/{sec.slug}: {words} words"
+    else:
+        assert deck.lesson_md and len(deck.lesson_md.split()) >= 150, "needs a theory section"
+        assert len(deck.cards) >= 5
     assert deck.reviewed and date.fromisoformat(deck.reviewed), "needs a reviewed date"
-    assert len(deck.cards) >= 5
-    for c in deck.cards:
+    for c in deck.all_cards():
         where = f"{pack.slug}/{deck.slug}/{c.slug}"
         assert c.kind == "static" and c.answer_type == "choice", where
         assert c.difficulty in (1, 2, 3), f"{where}: needs a difficulty"
         assert c.source and re.match(r"https://", c.source), f"{where}: needs a source URL"
         assert c.back_md and len(c.back_md.split()) >= 8, f"{where}: explanation too thin"
-    levels = {c.difficulty for c in deck.cards}
+    levels = {c.difficulty for c in deck.all_cards()}
     assert 3 in levels, f"{deck.slug}: every quiz should reach scenario level"

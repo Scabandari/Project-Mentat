@@ -23,6 +23,8 @@ import { Progress } from '@/components/ui/progress'
 import { CardStats } from '@/features/stats/CardStats'
 import { quizStatus } from '@/features/study/quizStatus'
 
+import { ChapterList } from './chapters'
+
 export function DeckPage() {
   const { packSlug = '', deckId = '' } = useParams()
   const navigate = useNavigate()
@@ -73,7 +75,12 @@ export function DeckPage() {
 
       {quiz ? <QuizProgress deck={deck} /> : <MasteryProgress deck={deck} />}
 
-      {deck.lesson_md ? (
+      {deck.sections.length > 0 ? (
+        <>
+          {deck.lesson_md && <Markdown className="prose-sm">{deck.lesson_md}</Markdown>}
+          <ChapterList chapters={deck.sections} deckUrl={`/t/${packSlug}/decks/${deckId}`} />
+        </>
+      ) : deck.lesson_md ? (
         <article className="bg-card rounded-2xl border p-5">
           <div className="text-muted-foreground mb-2 flex items-center gap-2 text-sm">
             <BookOpen className="size-4" /> {quiz ? 'Theory' : 'Lesson'}
@@ -97,7 +104,12 @@ export function DeckPage() {
               disabled={starting || deck.card_count === 0}
               onClick={() => void start({ mode: 'quiz' })}
             >
-              <ClipboardCheck /> {deck.quiz_attempts ? 'Retake quiz' : 'Start quiz'}
+              <ClipboardCheck />{' '}
+              {deck.sections.length > 0
+                ? 'Full deck quiz'
+                : deck.quiz_attempts
+                  ? 'Retake quiz'
+                  : 'Start quiz'}
             </Button>
             {deck.quiz_missed > 0 ? (
               <Button
