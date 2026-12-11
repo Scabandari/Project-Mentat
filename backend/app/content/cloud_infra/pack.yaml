@@ -2668,3 +2668,788 @@ decks:
     back_md: |
       There's no cross-service transaction. Replay from the failure queue, and consider a periodic job that compares the bucket and the table.
     source: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-use-s3-too.html
+- slug: multi-account
+  section: 7
+  name: AWS multi-account
+  description: Organizations, SCP guardrails and cross-account access, with a Lambda reading S3 across
+    accounts.
+  reviewed: '2026-12-11'
+  builds_on:
+  - iam-essentials
+  - s3-storage
+  - lambda-functions
+  sections:
+  - slug: why-multiple-accounts
+    title: 'Why multiple accounts: AWS Organizations'
+    lesson_md: |
+      ### The account is the strongest boundary AWS has
+
+      An AWS account is more than a billing container. By default, **nothing in one account can touch anything in another**: IAM users and roles, resources, quotas and costs are all scoped to the account. That makes accounts the natural unit for separating things that must not affect each other:
+
+      - **Environments**: `prod` and `dev` in different accounts, so a mistake in dev (or a compromised dev credential) can't reach production data.
+      - **Workloads and teams**: each team's blast radius, quotas and bill stay their own.
+      - **Security functions**: logs and audit tooling in accounts that application teams can't modify.
+
+      Policies inside one account can approximate this, but every policy is one typo away from too much access. An account boundary has to be crossed deliberately, from both sides (chapter 3).
+
+      ### AWS Organizations
+
+      **AWS Organizations** groups accounts and manages them centrally:
+
+      | Term | Meaning |
+      |---|---|
+      | **Management account** | The account that created the organization. It owns the organization and **pays the charges** of every account in it |
+      | **Member account** | Any other account in the organization. An account belongs to **only one organization at a time** |
+      | **Root** | The top container of the hierarchy. An organization has exactly one |
+      | **Organizational unit (OU)** | A group of accounts (e.g. `Workloads/Prod`). OUs can contain OUs, up to **five levels** deep under the root |
+
+      Policies attached to the root or an OU apply to every account below it, which is how guardrails reach hundreds of accounts at once (chapter 2).
+
+      **Consolidated billing** gives the whole organization a **single bill**, paid by the management account, with costs still broken down per account.
+
+      ### Keep the management account empty
+
+      The management account is special: it can perform privileged organization operations, and **service control policies don't restrict anyone in it**. AWS's guidance is to use it **only for tasks that require it** and keep all workloads and data in member accounts. A common layout:
+
+      ```
+      Root
+      ├── Security OU
+      │   ├── log-archive      (central logs nobody else can change)
+      │   └── security-tooling (audit, threat detection)
+      ├── Workloads OU
+      │   ├── Prod OU  → app-prod
+      │   └── NonProd OU → app-dev, app-staging
+      └── Sandbox OU   → per-developer experiments
+      ```
+
+      ### People: IAM Identity Center
+
+      With many accounts, creating IAM users in each one doesn't scale. **IAM Identity Center** lets workforce users sign in once and reach the accounts they're assigned to. **Permission sets** (for example `ReadOnly` or `Admin`) are defined centrally, assigned to users or groups per account, and provisioned into each account as roles. Applications and services, by contrast, cross accounts with IAM roles and resource policies, covered next.
+    cards:
+    - slug: account-boundary
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        By default, can a Lambda role in account A read a bucket in account B?
+      choices:
+      - 'No: accounts are isolated until both sides explicitly allow the access'
+      - Yes, if both accounts are in the same Region
+      - Yes, any authenticated AWS principal can read any bucket
+      - Only if the bucket name is known
+      correct: 0
+      back_md: |
+        Nothing crosses an account boundary by default. Cross-account access needs deliberate permissions on both sides.
+      source: https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic-cross-account.html
+    - slug: who-pays
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        In AWS Organizations, which account pays for usage in all member accounts?
+      choices:
+      - The management account, through consolidated billing
+      - Each member account pays its own bill separately
+      - The account at the top of each OU
+      - Whichever account created the resources' IAM roles
+      correct: 0
+      back_md: |
+        The management account is responsible for all charges in the organization, presented as one consolidated bill with a per-account breakdown.
+      source: https://docs.aws.amazon.com/organizations/latest/userguide/orgs_getting-started_concepts.html
+    - slug: one-org
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        Can an AWS account be a member of two organizations at once?
+      choices:
+      - No, a member account belongs to only one organization at a time
+      - Yes, up to five
+      - Yes, if it's in two different OUs
+      - Only the management account can be in two
+      correct: 0
+      back_md: |
+        Membership is exclusive. Accounts can move between organizations, but belong to one at a time.
+      source: https://docs.aws.amazon.com/organizations/latest/userguide/orgs_getting-started_concepts.html
+    - slug: mgmt-workloads
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        Why does AWS recommend keeping workloads out of the management account?
+      choices:
+      - SCPs don't restrict anyone in the management account, and it holds privileged organization powers
+      - The management account has lower service quotas
+      - Resources in the management account aren't billed
+      - The management account can't create VPCs
+      correct: 0
+      back_md: |
+        Guardrails don't apply there and the account can change the organization itself. Keep it nearly empty and put workloads in member accounts.
+      source: https://docs.aws.amazon.com/organizations/latest/userguide/orgs_best-practices_mgmt-acct.html
+    - slug: why-separate-prod
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        Why put `prod` and `dev` in separate accounts instead of separating them with IAM policies in one account?
+      choices:
+      - The account boundary blocks everything by default, so a dev mistake or leaked dev credential can't
+        reach prod
+      - AWS charges less for resources split across accounts
+      - IAM policies can't reference environment tags
+      - Two environments can't share one VPC
+      correct: 0
+      back_md: |
+        Inside one account, isolation depends on every policy being right. Across accounts, access must be granted deliberately from both sides.
+      source: https://docs.aws.amazon.com/whitepapers/latest/organizing-your-aws-environment/benefits-of-using-multiple-aws-accounts.html
+    - slug: identity-center
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 60000
+      front_md: |
+        Your 40 engineers need access to 25 accounts, with roles like ReadOnly and Admin. What's the scalable approach?
+      choices:
+      - IAM Identity Center with permission sets assigned to groups, provisioned into each account
+      - An IAM user per engineer in every account
+      - One shared IAM user per role, with keys stored in a password manager
+      - Grant everyone AdministratorAccess in the management account
+      correct: 0
+      back_md: |
+        Identity Center gives one sign-in and centrally defined permission sets that it provisions across accounts. Per-account IAM users multiply credentials, and shared users destroy accountability.
+      source: https://docs.aws.amazon.com/singlesignon/latest/userguide/permissionsetsconcept.html
+  - slug: service-control-policies
+    title: 'Guardrails: service control policies'
+    lesson_md: |
+      ### What an SCP does
+
+      A **service control policy (SCP)** is an Organizations policy attached to the root, an OU or an account. It sets the **maximum** permissions for IAM users and roles in the affected **member accounts**.
+
+      The single most important rule: **an SCP never grants anything.** For an action to succeed in a member account, it must be allowed by:
+
+      1. **Every SCP** on the path from the root down to the account, **and**
+      2. The principal's own **IAM policies** (and any resource policy, as usual).
+
+      A user with no IAM policies has no access, even if the SCPs allow everything. And if an SCP doesn't allow an action, nobody in that account can use it, **not even a role with `AdministratorAccess`**.
+
+      ### Who SCPs affect
+
+      "Root" means three different things in AWS, so be precise: the **organization root** is the top of the hierarchy (chapter 1); an account's **root user** is the all-powerful sign-in created with the account; and `arn:aws:iam::<account>:root` in a policy means **the account as a whole** (chapter 3).
+
+      | Affected | Not affected |
+      |---|---|
+      | All IAM users and roles in member accounts | Users and roles in the **management account** |
+      | The **root user** of member accounts | **Service-linked roles** (roles AWS services use on your behalf) |
+
+      ### The default: FullAWSAccess
+
+      When SCPs are enabled, AWS attaches a policy named **`FullAWSAccess`** (allow `*` on `*`) to the root, every OU and every account. Because SCPs are filters, this "allow everything" policy changes nothing on its own: IAM still decides. You then add **Deny** statements for things nobody should do.
+
+      Don't detach `FullAWSAccess` unless another SCP at that level allows what's needed. AWS won't let you detach the last SCP from a root, OU or account, but if a deny-only guardrail is still attached and `FullAWSAccess` is removed, nothing at that level allows anything, and **every action in the affected accounts fails**.
+
+      ### Typical guardrails
+
+      ```json
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "DenyLeavingOrg",
+            "Effect": "Deny",
+            "Action": "organizations:LeaveOrganization",
+            "Resource": "*"
+          },
+          {
+            "Sid": "ProtectOrgTrail",
+            "Effect": "Deny",
+            "Action": ["cloudtrail:StopLogging", "cloudtrail:DeleteTrail"],
+            "Resource": "*"
+          }
+        ]
+      }
+      ```
+
+      Other common ones: deny actions outside approved Regions, deny disabling security services, deny changes to roles the platform team owns. Attach strict guardrails to the Prod OU and looser ones to Sandbox.
+
+      ### Debugging "AccessDenied" in a member account
+
+      If IAM clearly allows an action but it's still denied, check the SCPs on every level above the account. An explicit Deny there overrides any IAM Allow, including administrator access.
+
+      ### Rolling out a new guardrail
+
+      An SCP mistake can stop every account below it at once, so treat SCPs like production code: keep them in version control, attach a new one to a test OU with a single sandbox account first, check that normal work still succeeds, then move it up to the OUs that need it.
+    cards:
+    - slug: scp-grants-nothing
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        An SCP on an OU allows `s3:*`. A new role in a member account has no IAM policies. Can it read S3?
+      choices:
+      - 'No: SCPs only set the maximum; the role still needs an IAM policy that allows it'
+      - 'Yes: the SCP grants S3 access to every principal in the OU'
+      - Yes, but only for buckets in the same OU
+      - Only the root user can use permissions from an SCP
+      correct: 0
+      back_md: |
+        SCPs never grant permissions. An action needs an allow from both the SCPs and the principal's own policies.
+      source: https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html
+    - slug: scp-mgmt-account
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        An SCP denying `ec2:*` is attached to the organization root. Can an admin in the **management account** still launch instances?
+      choices:
+      - 'Yes: SCPs don''t affect users or roles in the management account'
+      - 'No: SCPs on the root apply to every account, including management'
+      - Only if they use the root user
+      - Only in the Region where the organization was created
+      correct: 0
+      back_md: |
+        SCPs only affect member accounts. It's one reason to keep the management account free of workloads.
+      source: https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html
+    - slug: scp-root-user
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        Does an SCP restrict the **root user** of a member account?
+      choices:
+      - 'Yes: SCPs affect all users and roles in member accounts, including the root user'
+      - 'No: the root user bypasses all policies'
+      - Only if MFA is disabled
+      - Only for billing actions
+      correct: 0
+      back_md: |
+        In member accounts SCPs apply to the root user too. That's part of what makes them reliable guardrails.
+      source: https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html
+    - slug: scp-beats-admin
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        A role in a member account has `AdministratorAccess`, but `cloudtrail:StopLogging` on a trail this account created itself is denied. No permissions boundary or session policy applies. Where do you look?
+      choices:
+      - The SCPs attached to the account and every OU above it, up to the root
+      - The role's trust policy
+      - The CloudTrail bucket's lifecycle rules
+      - The management account's IAM users
+      correct: 0
+      back_md: |
+        An explicit Deny in any SCP on the path beats every IAM allow, administrator included. Protecting audit logs this way is a common guardrail.
+      source: https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html
+    - slug: service-linked
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        Which of these is **not** restricted by SCPs?
+      choices:
+      - Service-linked roles that AWS services use on your behalf
+      - IAM roles created by your team in a member account
+      - IAM users in a member account
+      - The root user of a member account
+      correct: 0
+      back_md: |
+        AWS exempts service-linked roles so services keep working regardless of your SCPs.
+      source: https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html
+    - slug: detach-full-access
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 60000
+      front_md: |
+        The Workloads OU has `FullAWSAccess` plus a deny-only guardrail SCP. Someone detaches `FullAWSAccess` to "tighten security", leaving only the guardrail. What happens to accounts in that OU?
+      choices:
+      - 'Every action fails: no SCP at the OU level allows anything any more'
+      - 'Nothing: IAM policies still allow what they allowed'
+      - Only actions without an explicit Deny keep working
+      - Accounts fall back to the management account's permissions
+      correct: 0
+      back_md: |
+        SCPs are filters that need an allow at every level on the path. A deny-only SCP allows nothing, so removing the only allow blocks everything, even administrators. (AWS won't let you detach the very last SCP, but a remaining deny-only policy doesn't help.)
+      source: https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html
+  - slug: crossing-accounts
+    title: 'Crossing the boundary: two ways in'
+    lesson_md: |
+      ### The rule: both sides must agree
+
+      For a request from account A to a resource in account B, AWS evaluates **both** accounts:
+
+      1. Account A must let its principal make the request: an **identity-based policy** on the user or role in A allows the action on B's resource.
+      2. Account B must let account A in: a **resource-based policy** on the resource (or a role trust policy, below) allows A's principal.
+
+      The request succeeds only if **both** evaluations allow it, and an explicit **Deny in either account** denies it. Compare with a single account, where an allow in *either* policy is enough. This trips people up constantly: a perfect bucket policy in B does nothing if the role in A has no S3 permissions, and vice versa.
+
+      ### Way 1: a resource-based policy in the target account
+
+      Account B writes a policy on the resource naming account A's principal:
+
+      ```json
+      {
+        "Effect": "Allow",
+        "Principal": { "AWS": "arn:aws:iam::111111111111:role/processor" },
+        "Action": "s3:GetObject",
+        "Resource": "arn:aws:s3:::acme-reports/*"
+      }
+      ```
+
+      S3 bucket policies, KMS key policies, Lambda function policies, SQS and SNS policies all work this way. The caller **keeps its own identity and permissions**: it can read B's bucket and still write to its own table in A in the same code path.
+
+      If the principal is the account itself (`arn:aws:iam::111111111111:root`), B trusts **the whole account**, and account A's admins decide which of their roles get the access through their own IAM policies.
+
+      ### Way 2: assume a role in the target account
+
+      Account B creates a role. Its **trust policy** names who may assume it, its **permission policy** says what it can do in B. Account A's principal needs permission to call **`sts:AssumeRole`** on that role's ARN. STS checks the trust policy and returns **temporary credentials**.
+
+      While using the role, the caller **gives up its original permissions** and has only the role's. Use this when the target service has no resource policy, when B wants to control everything the caller can do in one place, or when the caller needs many resources in B.
+
+      ### Trusting a whole organization: `aws:PrincipalOrgID`
+
+      Instead of listing account IDs, a resource policy can trust every account in your organization:
+
+      ```json
+      "Principal": "*",
+      "Condition": { "StringEquals": { "aws:PrincipalOrgID": "o-a1b2c3d4e5" } }
+      ```
+
+      It updates automatically as accounts join or leave. Caveat: AWS **service** principals (like CloudTrail delivering logs) aren't in your organization, so this condition blocks them; allow services with a separate statement.
+
+      ### Third parties: the external ID
+
+      When you let a vendor's account assume a role in yours, add an **external ID** to the trust policy:
+
+      ```json
+      "Condition": { "StringEquals": { "sts:ExternalId": "customer-7f3a9" } }
+      ```
+
+      The **vendor generates** a unique ID per customer and passes it in its `AssumeRole` call. It prevents the **confused deputy** problem: another of the vendor's customers can't trick the vendor into using *your* role ARN, because their requests carry their ID, not yours. It isn't a secret; its uniqueness per customer is what matters.
+    cards:
+    - slug: both-sides
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        For a cross-account request from account A to a bucket in account B, which policies must allow it?
+      choices:
+      - 'Both: the identity policy on A''s principal and the bucket policy in B'
+      - Either one; one allow is enough
+      - Only the bucket policy in B
+      - Only the identity policy in A
+      correct: 0
+      back_md: |
+        Cross-account access is evaluated in both accounts, and both must allow. Within one account, either is enough.
+      source: https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic-cross-account.html
+    - slug: role-gives-up
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        A role in account A assumes a role in account B. While using B's role, what permissions does it have?
+      choices:
+      - Only the assumed role's permissions; its original permissions are set aside
+      - Its original permissions plus the assumed role's
+      - Its original permissions only
+      - Administrator access in both accounts
+      correct: 0
+      back_md: |
+        Assuming a role swaps permissions. With a resource-based policy instead, the caller keeps its own identity and permissions.
+      source: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_compare-resource-policies.html
+    - slug: good-bucket-policy-denied
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        Account B's bucket policy allows `s3:GetObject` to `arn:aws:iam::111111111111:role/processor`. The role's IAM policy has no S3 statements. The Lambda's GetObject is denied. Why?
+      choices:
+      - Cross-account requests also need an allow in the caller's identity policy in account A
+      - Bucket policies can't name roles in other accounts
+      - The bucket policy must use `aws:PrincipalOrgID`
+      - GetObject across accounts requires assuming a role
+      correct: 0
+      back_md: |
+        Both accounts must allow it. Add `s3:GetObject` on `arn:aws:s3:::<bucket>/*` to the role's policy in account A.
+      source: https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic-cross-account.html
+    - slug: org-condition
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        A shared bucket should accept uploads from every account in your organization, including accounts created next year. What's the cleanest bucket policy?
+      choices:
+      - 'Allow `Principal: "*"` with a condition `aws:PrincipalOrgID` equal to your organization ID'
+      - List every account ID and update the policy as accounts are added
+      - 'Allow `Principal: "*"` with no condition'
+      - Make the bucket public and rely on SCPs
+      correct: 0
+      back_md: |
+        `aws:PrincipalOrgID` trusts the organization as a whole and tracks membership automatically.
+      source: https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html
+    - slug: external-id
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 60000
+      front_md: |
+        A monitoring vendor will assume a role in your account. Why add an `sts:ExternalId` condition, and who chooses the value?
+      choices:
+      - To prevent the confused deputy problem; the vendor generates a unique ID per customer
+      - To encrypt the vendor's session; you generate a secret and keep it private
+      - To expire the role after a set time; AWS generates the value
+      - To allow the vendor to skip MFA; the vendor uses its account ID
+      correct: 0
+      back_md: |
+        Without it, another customer could give the vendor your role ARN. The vendor's unique per-customer ID ties each role to the right customer. It isn't treated as a secret.
+      source: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_common-scenarios_third-party.html
+    - slug: root-principal
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 60000
+      front_md: |
+        Account B's bucket policy uses `"Principal": {"AWS": "arn:aws:iam::111111111111:root"}`. Which principals in account A can now read the bucket?
+      choices:
+      - 'Those that account A''s own IAM policies allow to: B trusts the account, and A delegates'
+      - Only account A's root user
+      - Every principal in account A automatically
+      - 'Nobody: `root` is not a valid principal in bucket policies'
+      correct: 0
+      back_md: |
+        Naming the account root trusts the whole account. Account A still has to grant the access to specific users or roles through IAM, because both sides must allow.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/example-walkthroughs-managing-access-example2.html
+  - slug: lambda-reads-cross-account-bucket
+    title: 'Worked example: Lambda in A reads S3 in B'
+    lesson_md: |
+      ### The setup
+
+      - **Account A (111111111111)**: the `processor` Lambda, with execution role `processor`.
+      - **Account B (222222222222)**: the bucket `acme-reports`, owned by another team.
+
+      The Lambda must read objects under `incoming/`. This is the common resource-policy pattern: no role assumption, so the function keeps its own permissions in A.
+
+      ### Side B: the bucket policy
+
+      ```json
+      {
+        "Sid": "ProcessorRead",
+        "Effect": "Allow",
+        "Principal": { "AWS": "arn:aws:iam::111111111111:role/processor" },
+        "Action": "s3:GetObject",
+        "Resource": "arn:aws:s3:::acme-reports/incoming/*"
+      }
+      ```
+
+      ### Side A: the execution role
+
+      ```json
+      {
+        "Effect": "Allow",
+        "Action": "s3:GetObject",
+        "Resource": "arn:aws:s3:::acme-reports/incoming/*"
+      }
+      ```
+
+      Both sides must allow (chapter 3). Notice that the role's policy names a bucket in another account by ARN: S3 ARNs contain **no account ID or Region**, just the globally unique bucket name.
+
+      ### In Terraform: one configuration, two accounts
+
+      A **provider alias** lets one configuration manage both sides. Each `aws` provider block assumes a deployment role in its account:
+
+      ```hcl
+      provider "aws" {
+        alias  = "a"
+        region = "us-east-1"
+        assume_role { role_arn = "arn:aws:iam::111111111111:role/deploy" }
+      }
+
+      provider "aws" {
+        alias  = "b"
+        region = "us-east-1"
+        assume_role { role_arn = "arn:aws:iam::222222222222:role/deploy" }
+      }
+
+      resource "aws_s3_bucket_policy" "reports" {
+        provider = aws.b
+        bucket   = "acme-reports"
+        policy   = data.aws_iam_policy_document.reports.json
+      }
+
+      resource "aws_iam_role_policy" "processor_read" {
+        provider = aws.a
+        role     = "processor"
+        policy   = data.aws_iam_policy_document.processor_read.json
+      }
+      ```
+
+      A resource uses the provider named in its `provider = aws.<alias>` meta-argument; resources without one use the default (unaliased) provider. (The `aws_iam_policy_document` data sources hold the two JSON policies shown above; not shown here.)
+
+      ### Gotcha 1: encryption keys
+
+      - **SSE-S3** (the default): nothing extra. S3 decrypts for any principal allowed to read.
+      - **SSE-KMS with the AWS managed key `aws/s3`**: **won't work across accounts**. That key can only be used by principals in the account that owns it, and you can't edit its policy. The fix is to switch the bucket's default encryption to a customer managed key and re-encrypt existing objects (for example by copying them in place).
+      - **SSE-KMS with a customer managed key**: the **key policy** in B must allow A's role to use the key, **and** A's role policy must allow `kms:Decrypt` on that key ARN. Reading needs `kms:Decrypt`; uploading needs `kms:GenerateDataKey` (plus `kms:Decrypt` for multipart uploads).
+
+      A cross-account read that fails with AccessDenied even though both S3 policies are right is very often this.
+
+      ### Gotcha 2: who owns the objects
+
+      If account A **writes** into B's bucket, who owns the new object? With **Bucket owner enforced** (ACLs disabled, the default for new buckets), the **bucket owner (B) owns every object**, and B's policies control access. Older buckets with ACLs enabled can end up holding objects owned by the *writer's* account; B's bucket policy **Allow** statements then don't apply to those objects. The fix is to disable ACLs.
+
+      ### Variation: S3 in B triggers a Lambda in A
+
+      The Lambda's resource policy (an `aws_lambda_permission` in Terraform, with `principal = "s3.amazonaws.com"`) must allow S3 to invoke it. Because the bucket ARN has no account ID, scope the permission with both the **bucket ARN** (`source_arn`) and the **bucket owner's account** (`source_account = "222222222222"`), so that if the bucket is ever deleted and its name re-created by another account, that account's bucket can't invoke the function.
+
+      ### When to assume a role instead
+
+      If the Lambda needs many resources in B, or B wants one role that captures everything A may do there, B creates a role trusting A's `processor` role, and the Lambda calls `sts:AssumeRole` to get temporary credentials for B. The trade-off: while using those credentials, it has only that role's permissions.
+    cards:
+    - slug: both-policies-lambda
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        The processor Lambda in account A reads `acme-reports` in account B using the resource-policy pattern. Which two policies are needed?
+      choices:
+      - A bucket policy in B naming A's role, and `s3:GetObject` in the role's policy in A
+      - A bucket policy in B only
+      - A role in B and a bucket policy in A
+      - An SCP allowing cross-account S3 in both accounts
+      correct: 0
+      back_md: |
+        Cross-account access needs an allow on both sides: the resource policy in B and the identity policy in A.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/example-walkthroughs-managing-access-example2.html
+    - slug: s3-arn-no-account
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        Why can the role policy in account A name `arn:aws:s3:::acme-reports/incoming/*` without B's account ID?
+      choices:
+      - S3 ARNs contain no account ID or Region; bucket names are globally unique
+      - S3 fills in the account ID from the caller
+      - Cross-account ARNs must omit the account ID
+      - The account ID is in the bucket policy instead
+      correct: 0
+      back_md: |
+        Bucket names are unique within the partition, so the ARN identifies the bucket without an account or Region.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucketnamingrules.html
+    - slug: provider-alias
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        One Terraform configuration manages resources in accounts A and B. How does a resource say which account it goes to?
+      choices:
+      - '`provider = aws.b`, pointing at an aliased provider block that assumes a role in B'
+      - An `account_id` argument on every resource
+      - Separate `.tf` files named after each account
+      - A `depends_on` on the account's provider
+      correct: 0
+      back_md: |
+        Provider aliases give several configurations of the same provider; each resource selects one with the `provider` meta-argument.
+      source: https://developer.hashicorp.com/terraform/language/providers/configuration
+    - slug: aws-managed-key
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        Objects in B's bucket are encrypted with SSE-KMS using the AWS managed key `aws/s3`. Both S3 policies are correct, but A's Lambda gets AccessDenied. What's the fix?
+      choices:
+      - Re-encrypt with a customer managed key whose policy allows A's role, and allow `kms:Decrypt` in
+        A
+      - Add `kms:Decrypt` on `aws/s3` to A's role
+      - Edit the `aws/s3` key policy to allow account A
+      - Turn off Block Public Access
+      correct: 0
+      back_md: |
+        Objects encrypted with an AWS managed key can't be shared across accounts, and its key policy can't be edited. Use a customer managed key, allowed in both the key policy and A's IAM policy.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingKMSEncryption.html
+    - slug: cmk-both-sides
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        With a customer managed KMS key in account B, which permissions let A's Lambda decrypt objects?
+      choices:
+      - The key policy in B allows A's role, and A's role policy allows `kms:Decrypt` on the key ARN
+      - Only the key policy in B
+      - Only `kms:Decrypt` in A's role policy
+      - A grant in A's account to its own role
+      correct: 0
+      back_md: |
+        KMS follows the same cross-account rule as S3: neither the key policy nor the IAM policy alone is enough.
+      source: https://docs.aws.amazon.com/kms/latest/developerguide/key-policy-modifying-external-accounts.html
+    - slug: object-ownership
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 60000
+      front_md: |
+        Account A writes reports into an **old** bucket in B that still has ACLs enabled. B's bucket policy allows B's analytics role to read everything, yet it gets AccessDenied on A's reports. Why, and what's the fix?
+      choices:
+      - The objects are owned by account A, so B's bucket policy Allows don't apply; disable ACLs (Bucket
+        owner enforced)
+      - The analytics role needs `s3:GetObjectAcl`
+      - Cross-account uploads are always encrypted with A's key
+      - B's bucket policy must name account A as the principal
+      correct: 0
+      back_md: |
+        With ACLs enabled, a writer from another account owns its objects, and bucket policy Allows only cover objects the bucket owner owns. Bucket owner enforced makes B own every object.
+      source: https://docs.aws.amazon.com/AmazonS3/latest/userguide/troubleshoot-403-errors.html
+    - slug: cross-account-trigger
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 60000
+      front_md: |
+        S3 events from B's bucket should invoke the processor Lambda in account A. Which `aws_lambda_permission` settings scope it correctly?
+      choices:
+      - '`principal = "s3.amazonaws.com"`, `source_arn` = the bucket ARN, and `source_account = "222222222222"`'
+      - '`principal = "222222222222"` and no source conditions'
+      - '`principal = "s3.amazonaws.com"` with `source_account` set to account A'
+      - '`principal = "lambda.amazonaws.com"` and `source_arn` = the function ARN'
+      correct: 0
+      back_md: |
+        S3 is the invoking service. The bucket ARN carries no account ID, and a deleted bucket's name can be re-created by another account, so pin the owner's account with `source_account` as well as the bucket ARN.
+      source: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-lambda-permission.html
+  - slug: organization-patterns
+    title: Organization-wide patterns
+    lesson_md: |
+      Multi-account setups repeat a few patterns. Each one combines the pieces from earlier chapters.
+
+      ### Central audit logs: an organization trail
+
+      **CloudTrail** records API calls. An **organization trail** logs events for the **management account and every member account** in one trail, typically delivered to an S3 bucket in a dedicated **log-archive** account.
+
+      - Only the **management account** or a **delegated administrator** account can create or change it.
+      - **Member accounts can't delete it, stop it or change it.** Even an administrator in a member account can't turn off the auditing that watches them.
+
+      Combine it with an SCP denying changes to CloudTrail and the log bucket, and the audit trail survives a compromised workload account.
+
+      ### The log-archive bucket
+
+      The log bucket's policy must let CloudTrail write to it. CloudTrail is an AWS **service principal**, so an `aws:PrincipalOrgID` condition alone would block it (chapter 3). The bucket policy allows `cloudtrail.amazonaws.com` in its own statement, scoped to your trail, and keeps everyone else read-only or out.
+
+      ### Shared data with `aws:PrincipalOrgID`
+
+      For buckets every account should use (shared artifacts, reference data), trust the organization instead of listing accounts. New accounts get access automatically, and accounts that leave lose it.
+
+      ### Delegated administrators
+
+      Many security services (CloudTrail organization trails among them) let the management account **delegate administration** to a member account, such as `security-tooling`. The security team works there, and the management account stays empty, as chapter 1 recommends.
+
+      ### Human access: IAM Identity Center
+
+      People sign in once through IAM Identity Center and pick an account and a permission set. Access is defined centrally per group, so onboarding and offboarding happen in one place instead of in every account.
+
+      ### Choosing a cross-account pattern
+
+      | Need | Pattern |
+      |---|---|
+      | A service reads one resource in another account | Resource policy in the target + identity policy in the caller |
+      | Many resources, or the target wants central control | Assume a role in the target account |
+      | Every account in the organization | Resource policy with `aws:PrincipalOrgID` |
+      | A third party's account | Role with a trust policy requiring `sts:ExternalId` |
+      | People | IAM Identity Center permission sets |
+    cards:
+    - slug: org-trail-scope
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        What does a CloudTrail organization trail log?
+      choices:
+      - Events for the management account and all member accounts in the organization
+      - Only events from the management account
+      - Only events from accounts in the Security OU
+      - Only failed API calls
+      correct: 0
+      back_md: |
+        One trail covers every account in the organization, usually delivered to a central log-archive bucket.
+      source: https://docs.aws.amazon.com/awscloudtrail/latest/userguide/creating-trail-organization.html
+    - slug: member-cant-stop
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 25000
+      front_md: |
+        An administrator in a member account tries to stop logging on the organization trail. What happens?
+      choices:
+      - 'It fails: member accounts can''t delete, stop or modify an organization trail'
+      - It succeeds for their account only
+      - It succeeds if they have AdministratorAccess
+      - It succeeds, but the management account is notified
+      correct: 0
+      back_md: |
+        Only the management account or a delegated administrator can change the organization trail.
+      source: https://docs.aws.amazon.com/awscloudtrail/latest/userguide/creating-trail-organization.html
+    - slug: orgid-blocks-service
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        The log-archive bucket policy only allows principals with your `aws:PrincipalOrgID`. CloudTrail delivery now fails. Why?
+      choices:
+      - CloudTrail is an AWS service principal, not a principal in your organization; allow it in its
+        own statement
+      - Organization trails can't write to buckets in member accounts
+      - '`aws:PrincipalOrgID` only works with KMS'
+      - CloudTrail needs Block Public Access off
+      correct: 0
+      back_md: |
+        Service principals don't carry your organization ID, so an org-only condition blocks them. Add a statement allowing `cloudtrail.amazonaws.com`, scoped to your trail.
+      source: https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html
+    - slug: delegated-admin
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 40000
+      front_md: |
+        Why delegate CloudTrail organization administration to a `security-tooling` member account?
+      choices:
+      - So the security team works outside the management account, which stays nearly empty
+      - Because the management account can't create organization trails
+      - Delegated accounts aren't billed for CloudTrail
+      - SCPs only protect delegated administrator accounts
+      correct: 0
+      back_md: |
+        The management account can create organization trails, but best practice keeps it for tasks only it can do. A delegated administrator does the day-to-day work.
+      source: https://docs.aws.amazon.com/awscloudtrail/latest/userguide/creating-trail-organization.html
+    - slug: choose-pattern
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 60000
+      front_md: |
+        A data team's ETL job in account A needs to read and write a dozen tables, queues and buckets in account B, and B's owners want one place that lists everything A may do. Which pattern fits?
+      choices:
+      - A role in B trusting A's job role, which the job assumes for temporary credentials
+      - A resource policy on each of the dozen resources
+      - A bucket policy with `aws:PrincipalOrgID`
+      - An IAM user in B with access keys stored in A
+      correct: 0
+      back_md: |
+        With many resources and central control wanted on B's side, one role in B whose permission policy lists everything is the clean fit. Resource policies on each resource spread the access across a dozen places.
+      source: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_compare-resource-policies.html
