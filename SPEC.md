@@ -27,7 +27,7 @@
 | Stakes format | **User toggle: `live` / `online`**, stored in `users.settings.stakes_format`. Generators render $ amounts with chip-rounded, uneven sizes (live) or bb + pot-% sizes (online). Same math, different presentation. |
 | Preflop ranges | **Separate pack** (`preflop-ranges`), v2, needs the `range` answer type. |
 | Offline | Not in v1. PWA shell + offline queue can come later. |
-| Hosting | Self-hosted on Ryan's home server via `make prod-up`. v1 served on `http://localhost:8473` (nginx; override with `HTTP_PORT`). Subdomain + TLS is a follow-up (see §3 Infra). |
+| Hosting | Self-hosted on Ryan's home server via `make prod-up`, served on `http://localhost:8473` (nginx; override with `HTTP_PORT`). Remote access: the frontend on **Cloud Run at `learn.reportnote.app`**, behind Google IAP, proxying `/api` to the home server (see §11). |
 
 ---
 
@@ -66,7 +66,7 @@
 | Orchestration | **Docker Compose**: `docker-compose.yml` (dev) + `docker-compose.prod.yml` (override) |
 | Dev | `db`, `api` (uvicorn `--reload`, source mounted), `web` (Vite dev server, proxies `/api` → `api`) |
 | Prod | `db`, `api` (uvicorn workers), `nginx` (serves built SPA, proxies `/api`, gzip, cache headers). Runs on the home server, bound to `localhost:8473`; Postgres not exposed outside the compose network. `restart: unless-stopped` on all services. |
-| Public access (follow-up) | **Cloudflare Tunnel** (`cloudflared` service in prod compose) → subdomain. No port forwarding, no exposed home IP, TLS handled by Cloudflare. Alternative: Caddy with auto Let's Encrypt + router port-forward. Auth must ship before exposing publicly. |
+| Remote access | **Cloud Run frontend + IAP + Tailscale Funnel to the API**, deployed with Terraform from the Makefile. See §11. |
 | Backups | Nightly `pg_dump` to a mounted host dir (`make backup` / `make restore f=`), keep 14 days. |
 | Config | `.env` (gitignored) + `.env.example` |
 | Tasks | **Makefile** (`make help`) |
@@ -461,10 +461,92 @@ Full card-by-card curriculum in **[CURRICULUM.md](CURRICULUM.md)**: 11 sections 
 | **M3: Betting math** ✅ | Sections 5–9, capstone, Drill mode, stats. |
 | **M4: Topics** | Packs as topics, per-pack limits, lesson-quiz decks, authored multiple choice, `cloud-infra` pack (AWS + Terraform). |
 | **M5: Generic learning** | LLM deck builder, CSV import, user-created decks. |
-| **v2** | Auth → subdomain via Cloudflare Tunnel, PWA/offline, section 10, `preflop-ranges` pack. |
+| **M6: Remote access** | Cloud Run frontend at `learn.reportnote.app` behind IAP, Tailscale Funnel to the home API with a shared-secret gate, Terraform + Makefile deploy (§11). |
+| **v2** | Multi-user auth, PWA/offline, section 10, `preflop-ranges` pack. |
 
 ---
 
 ## 10. Open Questions
 1. LLM provider for the tutor: Anthropic by default?
 2. Daily new-card limit default (proposal: 10).
+3. Remote access (§11): does IAP's sign-in redirect work on the `learn.reportnote.app` domain mapping, or only on the `run.app` URL? Verify on first deploy; fallback is bookmarking the `run.app` URL.
+
+---
+
+## 11. Remote access (Cloud Run) — draft for review
+
+**Goal:** use Mentat from anywhere at `https://learn.reportnote.app`, with only Ryan able to get in, with near-zero idle cost, without touching the existing `reportnote.app` DNS beyond one record, and with the home deploy (`make prod-up`, LAN on :8473) unchanged.
+
+### 11.1 Architecture
+
+```
+Browser ──HTTPS──▶ learn.reportnote.app (Cloud Run domain mapping, Google-managed cert)
+                     │  IAP: Google sign-in, only Ryan's account allowed.
+                     │  Unauthenticated requests are rejected before the container starts.
+                     ▼
+                   Cloud Run `mentat-web` (nginx: SPA + /api proxy)
+                     │  /api/* ──HTTPS──▶ https://<host>.<tailnet>.ts.net  (Tailscale Funnel)
+                     │  adds header  X-Mentat-Gate: <secret from Secret Manager>
+                     ▼
+Home server: tailscale (sidecar of nginx) ─▶ nginx :8081 "gate" ─▶ api:8000 ─▶ Postgres
+                                              403 unless X-Mentat-Gate matches
+```
+
+- **Frontend:** the same SPA build, served by nginx on Cloud Run. `/api` stays same-origin (no CORS, no frontend code changes).
+- **Auth:** IAP enabled directly on the Cloud Run service (`iap_enabled = true`, `google-beta`, `launch_stage = "BETA"`), with `roles/iap.httpsResourceAccessor` granted only to Ryan's Google account. That gives single-user auth without building logins.
+- **Route to the API:** **Tailscale Funnel** from the home server. It needs no port forwarding and no DNS changes, and Tailscale handles TLS. The Funnel hostname is public, so every request must pass the **gate**: a dedicated nginx server on port 8081 (not published to the LAN) returns 403 unless `X-Mentat-Gate` equals `MENTAT_GATE_SECRET`. Only Cloud Run's nginx knows the secret.
+- **Why not Cloudflare Tunnel** (the previous plan)? It requires moving `reportnote.app`'s nameservers from Porkbun to Cloudflare, which puts ReportNote's production DNS and email records at risk for a hobby app. It's still the better option if the domain ever moves to Cloudflare, because Cloudflare Access would replace the shared-secret gate.
+
+### 11.2 Repo changes
+
+| Path | Change |
+|---|---|
+| `infra/terraform/versions.tf` | `google` + `google-beta` providers. GCS backend: bucket `sbai-398819-terraform-state`, **own prefix `project-mentat`** (never shared with another stack). |
+| `infra/terraform/main.tf` | Artifact Registry `mentat-images` (us-east1). Cloud Run v2 `mentat-web`: `iap_enabled`, `cpu_idle = true`, min 0 / max 2 instances, 256Mi, port 8080, env `API_UPSTREAM_HOST`, env `MENTAT_GATE_SECRET` from Secret Manager. Runtime service account with `secretAccessor` on that secret only. `run.invoker` for the IAP service agent. `iap.httpsResourceAccessor` for `var.allowed_user`. Domain mapping `learn.reportnote.app`. Secret Manager secret `mentat-gate-secret` (**container only**: the value is added with gcloud, so it never lands in Terraform state). |
+| `infra/terraform/variables.tf`, `outputs.tf`, `terraform.tfvars` | Non-secret values committed (project, region `us-east1`, domain, allowed user). Outputs: run.app URL, domain, the DNS record to create. `api_upstream_host` is passed from `.env` as `TF_VAR_api_upstream_host`. |
+| `frontend/Dockerfile` | New `cloudrun` stage: `nginx:1.27-alpine` + `dist` + `nginx/cloudrun.conf.template` in `/etc/nginx/templates/` (the official image runs envsubst on start). The existing `prod` stage is untouched. |
+| `nginx/cloudrun.conf.template` | `listen 8080`. `/api/` → `proxy_pass https://${API_UPSTREAM_HOST}` with `proxy_ssl_server_name on`, `Host ${API_UPSTREAM_HOST}`, `X-Mentat-Gate ${MENTAT_GATE_SECRET}`. Same security headers and caching as `nginx/nginx.conf`, plus the bot rules in §11.4. |
+| `nginx/nginx.conf` → template | Prod nginx gains the `:8081` gate server. The conf moves to `/etc/nginx/templates/` so the secret comes from `.env`. The `:80` LAN server is unchanged. |
+| `docker-compose.prod.yml` | `tailscale` service under profile **`remote`**: `network_mode: service:nginx`, `TS_AUTHKEY` from `.env`, state volume, `TS_SERVE_CONFIG` with Funnel 443 → `http://127.0.0.1:8081`. Without the profile, `make prod-up` behaves exactly as today. |
+| `frontend/public/robots.txt` | `User-agent: *` / `Disallow: /` |
+| `Makefile` | `cloud-init`, `cloud-plan`, `cloud-deploy` (build `--platform linux/amd64` → push `:$(git sha)` → `terraform apply -var image_tag=<sha>`), `cloud-secret` (pushes `MENTAT_GATE_SECRET` from `.env` as a new secret version), `cloud-url`, `prod-up-remote` (prod stack + `remote` profile). Auth uses ADC (`gcloud auth application-default login`), with no service-account key files. Terraform is the only deploy path. |
+| `.env.example` | `MENTAT_GATE_SECRET`, `TS_AUTHKEY`, `API_UPSTREAM_HOST`. |
+| `README.md` | "Remote access" section: how to deploy, and the manual checklist in §11.5. |
+| CI | Add `terraform fmt -check` + `terraform validate` (no cloud credentials needed). |
+
+### 11.3 Deploy flow
+
+```bash
+make cloud-init            # once per machine
+make cloud-secret          # when the gate secret changes
+make cloud-deploy          # build, push :<sha>, terraform apply
+```
+
+Each deploy shows up as a Terraform plan (the image tag diff), and rollback means `make cloud-deploy` from an older commit.
+
+### 11.4 Bot-traffic and cost controls
+
+These are carried over from the ReportNote client fixes (smart-build-ai, Nov 2026):
+
+1. `cpu_idle = true`: request-based billing, so CPU is charged only while a request is being handled.
+2. nginx returns 404 for scanner probes: `wp-admin`, `wp-login`, `wp-content`, `wp-includes`, `xmlrpc`, `.git`, `.env`, `*.php`.
+3. Missing files with an extension (`xml txt map json ico png jpe?g svg js css`) return a real 404 instead of the SPA shell.
+4. `robots.txt` disallows everything.
+
+New for Mentat:
+
+5. **IAP**: anonymous traffic, bots included, never reaches the container. This is the main fix. Rules 1–4 are defence in depth.
+6. `min_instance_count = 0` and `max_instance_count = 2` cap the worst-case bill.
+7. Home side: the Funnel hostname appears in certificate-transparency logs and will get scanned. The gate returns 403 at nginx, so scans cost nothing and never reach FastAPI or the tutor's Anthropic key.
+
+### 11.5 Manual steps only Ryan can do (these go in the README)
+
+1. **Porkbun DNS:** add `CNAME  learn  →  ghs.googlehosted.com` (TTL 600). Change no other records.
+2. **Domain verification:** `reportnote.app` is already mapped in project `sbai-398819`, so it's verified. Confirm it's verified under the Google account that runs Terraform (Search Console). If it isn't, the domain mapping apply fails.
+3. **gcloud on the deploy machine:** `gcloud auth login` and `gcloud auth application-default login`.
+4. **IAP first-time setup:** the project has no organization, so turn IAP on once from the Cloud Run console (and complete the OAuth consent screen if prompted) before the first `make cloud-deploy`.
+5. **Tailscale:** create or sign in to a tailnet, enable HTTPS certificates and Funnel (admin console → access controls, `funnel` node attribute), and generate an auth key tagged `tag:mentat`. Put it in the home server's `.env` as `TS_AUTHKEY`.
+6. **Gate secret:** run `openssl rand -hex 32` and put the result in `.env` as `MENTAT_GATE_SECRET` on **both** the home server and the deploy machine, then run `make cloud-secret`.
+7. **Home server:** `git pull && make prod-up-remote`. Copy the Funnel hostname (`https://<host>.<tailnet>.ts.net`) into the deploy machine's `.env` as `API_UPSTREAM_HOST`.
+8. **Deploy:** `make cloud-deploy`. The managed certificate for `learn.reportnote.app` can take 15–60 minutes after the CNAME resolves.
+
