@@ -66,7 +66,7 @@
 | Orchestration | **Docker Compose**: `docker-compose.yml` (dev) + `docker-compose.prod.yml` (override) |
 | Dev | `db`, `api` (uvicorn `--reload`, source mounted), `web` (Vite dev server, proxies `/api` → `api`) |
 | Prod | `db`, `api` (uvicorn workers), `nginx` (serves built SPA, proxies `/api`, gzip, cache headers). Runs on the home server, bound to `localhost:8473`; Postgres not exposed outside the compose network. `restart: unless-stopped` on all services. |
-| Remote access | **Cloud Run frontend (basic auth) + Tailscale Funnel to the API**, deployed with Terraform from the Makefile. See §11. |
+| Remote access | **Cloud Run frontend (basic auth) → existing ngrok router (smart-build-ai `router/`) → home API**, deployed with Terraform from the Makefile. See §11. |
 | Backups | Nightly `pg_dump` to a mounted host dir (`make backup` / `make restore f=`), keep 14 days. |
 | Config | `.env` (gitignored) + `.env.example` |
 | Tasks | **Makefile** (`make help`) |
@@ -461,7 +461,7 @@ Full card-by-card curriculum in **[CURRICULUM.md](CURRICULUM.md)**: 11 sections 
 | **M3: Betting math** ✅ | Sections 5–9, capstone, Drill mode, stats. |
 | **M4: Topics** | Packs as topics, per-pack limits, lesson-quiz decks, authored multiple choice, `cloud-infra` pack (AWS + Terraform). |
 | **M5: Generic learning** | LLM deck builder, CSV import, user-created decks. |
-| **M6: Remote access** | Cloud Run frontend at `learn.reportnote.app` with basic auth, Tailscale Funnel to the home API with a shared-secret gate, Terraform + Makefile deploy (§11). |
+| **M6: Remote access** | Cloud Run frontend at `learn.reportnote.app` with basic auth, `/mentat/` route on the existing ngrok router to the home API with a shared-secret gate, Terraform + Makefile deploy (§11). |
 | **v2** | Multi-user auth, PWA/offline, section 10, `preflop-ranges` pack. |
 
 ---
@@ -482,37 +482,49 @@ Full card-by-card curriculum in **[CURRICULUM.md](CURRICULUM.md)**: 11 sections 
 Browser ──HTTPS──▶ learn.reportnote.app (Cloud Run domain mapping, Google-managed cert)
                      ▼
                    Cloud Run `mentat-web` (nginx: basic auth, SPA, /api proxy)
-                     │  /api/* ──HTTPS──▶ https://<host>.<tailnet>.ts.net  (Tailscale Funnel)
+                     │  /api/* ──HTTPS──▶ https://<NGROK_PERMANENT_DOMAIN>/mentat/api/*
                      │  adds header  X-Mentat-Gate: <secret>
                      ▼
-Home server: tailscale (sidecar of nginx) ─▶ nginx :8081 "gate" ─▶ api:8000 ─▶ Postgres
-                                              403 unless X-Mentat-Gate matches
+Home server (existing):  ngrok ─▶ shared_nginx (smart-build-ai router/)
+                                    ├─ /stage/   ─▶ stage_nginx ─▶ ReportNote API   (unchanged)
+                                    └─ /mentat/  ─▶ Mentat nginx :8081 "gate" ─▶ api:8000 ─▶ Postgres
+                                                     403 unless X-Mentat-Gate matches
 ```
 
-- **Frontend:** the same SPA build, served by nginx on Cloud Run. `/api` stays same-origin, so there's no CORS and no frontend code change.
-- **Users:** nginx **basic auth** on Cloud Run, using an htpasswd file with one line per person. Browsers remember the credentials. That's enough for 2–3 people, and there's no login code to write. It has to be there because the app has no logins and the tutor spends Anthropic credits.
-- **Route to the API:** **Tailscale Funnel** from the home server. It's free, it's one container, and it needs no port forwarding, no DNS changes and no TLS setup. The Funnel hostname is public, so a dedicated nginx server on port 8081 (not published to the LAN) returns 403 unless `X-Mentat-Gate` equals `MENTAT_GATE_SECRET`. Only Cloud Run's nginx sends it.
+- **Frontend:** the same SPA build, served by nginx on Cloud Run. `/api` stays same-origin, so there's no CORS work and no frontend code change.
+- **Users:** nginx **basic auth** on Cloud Run, with an htpasswd file that has one line per person. Browsers remember the login. That's enough for 2–3 people, and there's no login code to write. It's required because the app has no logins and the tutor spends Anthropic credits.
+- **Route to the API:** **reuse the existing ngrok tunnel and router** that already expose ReportNote's API from the home server. That means no new tunnel, no static IP, no port forwarding and no extra ngrok domain. The router gets a `/mentat/` location that strips the prefix and proxies to Mentat's nginx on a shared Docker network. The ngrok domain is public, so Mentat's nginx listens on a dedicated **gate** server (`:8081`, not published to the LAN). It returns 403 unless `X-Mentat-Gate` equals `MENTAT_GATE_SECRET`. Only Cloud Run's nginx sends that header, and it also sends `ngrok-skip-browser-warning`.
 - **Considered and rejected for now:**
-  - **IAP:** free and it stops bots before they reach the container, but it needs `google-beta`, a manual first-time console setup in a project with no organization, and a Google account for every user.
-  - **Cloudflare Tunnel + Access:** it would mean moving `reportnote.app`'s nameservers off Porkbun, which puts ReportNote's production DNS and email at risk.
-  - **Router port-forward + Caddy:** it exposes the home IP and depends on dynamic DNS.
+  - **IAP:** free, and it stops bots before they reach the container. But it needs `google-beta`, a one-time manual console setup because the project has no organization, and a Google account for every user.
+  - **Tailscale Funnel:** a second tunnel when one already exists.
+  - **Cloudflare Tunnel:** it means moving `reportnote.app`'s nameservers off Porkbun.
+  - **Port forward + static IP:** exposes your home IP.
 
 ### 11.2 Repo changes
 
+**Project-Mentat**
+
 | Path | Change |
 |---|---|
-| `infra/terraform/versions.tf` | `google` provider. GCS backend in bucket `sbai-398819-terraform-state`, **own prefix `project-mentat`** so it never shares state with another stack. |
-| `infra/terraform/main.tf` | Artifact Registry `mentat-images` (us-east1). Cloud Run v2 `mentat-web`: public invoker (`allUsers`, as on ReportNote), `cpu_idle = true`, min 0 / max 1 instance, 256Mi, port 8080. Env vars: `API_UPSTREAM_HOST`, `MENTAT_GATE_SECRET`, `HTPASSWD`. Domain mapping `learn.reportnote.app`. |
-| `infra/terraform/variables.tf`, `outputs.tf`, `terraform.tfvars` | Non-secret values committed (project, region `us-east1`, domain). Secrets are `sensitive = true` variables passed from `.env` as `TF_VAR_*`. They end up in the private state bucket, which is acceptable at this scale. Outputs: the run.app URL and the DNS record to create. |
-| `frontend/Dockerfile` | New `cloudrun` stage: `nginx:1.27-alpine` with `dist`, `nginx/cloudrun.conf.template` and a 3-line entrypoint that writes `$HTPASSWD` to a file and then runs the stock entrypoint. The stock entrypoint runs envsubst on the templates. The existing `prod` stage is untouched. |
-| `nginx/cloudrun.conf.template` | `listen 8080`, `auth_basic` with that htpasswd file. `/api/` goes to `proxy_pass https://${API_UPSTREAM_HOST}` with `proxy_ssl_server_name on`, `Host ${API_UPSTREAM_HOST}` and `X-Mentat-Gate ${MENTAT_GATE_SECRET}`. Same security headers and caching as `nginx/nginx.conf`, plus the bot rules in §11.4. |
-| `nginx/nginx.conf` → template | Prod nginx gains the `:8081` gate server. The conf moves to `/etc/nginx/templates/` so the secret comes from `.env`. The `:80` LAN server is unchanged. |
-| `docker-compose.prod.yml` | `tailscale` service under profile **`remote`**: `network_mode: service:nginx`, `TS_AUTHKEY` from `.env`, a state volume, and `TS_SERVE_CONFIG` with Funnel 443 → `http://127.0.0.1:8081`. Without the profile, `make prod-up` behaves exactly as today. |
+| `infra/terraform/versions.tf` | `google` provider. GCS backend in bucket `sbai-398819-terraform-state`, with its **own prefix `project-mentat`** so it never shares state with another stack. |
+| `infra/terraform/main.tf` | Artifact Registry `mentat-images` (us-east1). Cloud Run v2 `mentat-web`: public invoker (`allUsers`, as on ReportNote), `cpu_idle = true`, min 0 / max 1 instance, 256Mi, port 8080, env `API_UPSTREAM_HOST`, `MENTAT_GATE_SECRET`, `HTPASSWD`. Domain mapping `learn.reportnote.app`. |
+| `infra/terraform/variables.tf`, `outputs.tf`, `terraform.tfvars` | Non-secret values are committed (project, region `us-east1`, domain). Secrets are `sensitive = true` variables passed from `.env` as `TF_VAR_*`. They end up in the private state bucket, which is acceptable at this scale. Outputs: the run.app URL and the DNS record to create. |
+| `frontend/Dockerfile` | New `cloudrun` stage: `nginx:1.27-alpine` with `dist`, `nginx/cloudrun.conf.template`, and a 3-line entrypoint that writes `$HTPASSWD` to a file and then hands off to the stock entrypoint, which runs envsubst on the templates. The existing `prod` stage is untouched. |
+| `nginx/cloudrun.conf.template` | `listen 8080`, `auth_basic` using that htpasswd file. `/api/` proxies to `https://${API_UPSTREAM_HOST}/mentat/api/` with `proxy_ssl_server_name on`, `Host ${API_UPSTREAM_HOST}`, `X-Mentat-Gate ${MENTAT_GATE_SECRET}`, `ngrok-skip-browser-warning: 1`. Same security headers and caching as `nginx/nginx.conf`, plus the bot rules in §11.4. |
+| `nginx/gate.conf.template` | `:8081` server: returns 403 unless the header matches, otherwise proxies to `api:8000`. Only loaded by the remote override below. |
+| `docker-compose.remote.yml` (new) | Override used only by `make prod-up-remote`. It mounts the gate template with `MENTAT_GATE_SECRET` and puts nginx on the external network **`mentat_edge`** under the alias `mentat_nginx`. Plain `make prod-up` behaves exactly as today. |
 | `frontend/public/robots.txt` | `User-agent: *` / `Disallow: /` |
-| `Makefile` | `cloud-init`, `cloud-plan`, `cloud-deploy` (build `--platform linux/amd64`, push `:$(git sha)`, `terraform apply -var image_tag=<sha>`), `cloud-url`, `cloud-user u=<name>` (prints an htpasswd line to add to `.env`), `prod-up-remote` (prod stack plus the `remote` profile). Auth is your gcloud login, with no key files. Terraform is the only deploy path. |
-| `.env.example` | `MENTAT_GATE_SECRET`, `TS_AUTHKEY`, `API_UPSTREAM_HOST`, `HTPASSWD`. |
-| `README.md` | "Remote access" section: how to deploy, plus the manual checklist in §11.5. |
+| `Makefile` | `cloud-init`, `cloud-plan`, `cloud-deploy` (build with `--platform linux/amd64`, push `:$(git sha)`, then `terraform apply -var image_tag=<sha>`), `cloud-url`, `cloud-user u=<name>` (prints an htpasswd line), `prod-up-remote` (creates the `mentat_edge` network if missing, then starts prod plus the remote override). Auth is your gcloud login, with no key files. Terraform is the only deploy path. |
+| `.env.example` | `MENTAT_GATE_SECRET`, `API_UPSTREAM_HOST`, `HTPASSWD`. |
+| `README.md` | New "Remote access" section covering how to deploy and the manual checklist in §11.5. |
 | CI | Add `terraform fmt -check` and `terraform validate`. No cloud credentials needed. |
+
+**smart-build-ai (`router/`)**, a separate small PR:
+
+| Path | Change |
+|---|---|
+| `router/nginx.conf` | Add a `location /mentat/` block: `set $mentat_upstream http://mentat_nginx:8081`, strip the prefix, and use the same proxy headers and Docker-DNS resolver pattern as `/stage/`, so the router still starts when Mentat is down. |
+| `router/docker-compose.router.yml` | `shared_nginx` joins the external `mentat_edge` network. Also remove the `prod_network` attachment on `nginx`: that network is no longer defined in the file (it's commented out), so the next `docker-compose up` of the router would fail. |
 
 ### 11.3 Deploy flow
 
@@ -534,17 +546,17 @@ These are the same fixes as the ReportNote client in smart-build-ai (Nov 2026):
 
 Additions for Mentat:
 
-5. `min_instance_count = 0`, `max_instance_count = 1`: nothing runs at idle, and one instance caps the worst-case bill.
-6. Basic auth answers everything else with 401 straight from nginx, so bots never get the app or reach the API.
-7. On the home side, the Funnel hostname shows up in certificate-transparency logs and will get scanned. The gate returns 403 in nginx, so those scans cost nothing and never reach FastAPI or the tutor's Anthropic key.
+5. `min_instance_count = 0`, `max_instance_count = 1`: nothing runs when idle, and the single instance caps the worst-case bill.
+6. Basic auth returns 401 to everyone without a login straight from nginx, so bots never get the app or reach the API.
+7. On the home side, the ngrok domain is already public and gets scanned. The `/mentat/` gate returns 403 in nginx, so scans never reach FastAPI or the tutor's Anthropic key, and you only pay a few bytes of ngrok traffic each time.
 
 ### 11.5 Manual steps only Ryan can do (these go in the README)
 
-1. **Porkbun DNS:** add a CNAME record `learn` → `ghs.googlehosted.com` with TTL 600. Don't change any other records.
-2. **Domain verification:** `reportnote.app` is already mapped in project `sbai-398819`, so it's verified. Confirm the verification belongs to the Google account that runs Terraform (check Search Console), or the domain-mapping apply fails.
+1. **Porkbun DNS:** add a CNAME record `learn` → `ghs.googlehosted.com`, TTL 600. Don't change any other records.
+2. **Domain verification:** `reportnote.app` is already mapped in project `sbai-398819`, so it's verified. Confirm it's verified under the Google account that runs Terraform (Search Console). If it isn't, the domain-mapping apply fails.
 3. **gcloud on the deploy machine:** run `gcloud auth login` and `gcloud auth application-default login`.
-4. **Tailscale:** sign in or create a tailnet, then turn on HTTPS certificates and Funnel in the admin console. Generate an auth key tagged `tag:mentat` and put it in the home server's `.env` as `TS_AUTHKEY`.
-5. **Gate secret:** generate one with `openssl rand -hex 32`. Put it in `.env` as `MENTAT_GATE_SECRET` on **both** the home server and the deploy machine.
-6. **Users:** run `make cloud-user u=<name>` for each person, put the lines in the deploy machine's `.env` as `HTPASSWD`, and share the passwords with them yourself.
-7. **Home server:** run `git pull && make prod-up-remote`. Copy the Funnel hostname (`<host>.<tailnet>.ts.net`) into the deploy machine's `.env` as `API_UPSTREAM_HOST`.
-8. **Deploy:** run `make cloud-deploy`. The managed certificate for `learn.reportnote.app` can take 15–60 minutes after the CNAME resolves.
+4. **Gate secret:** generate it with `openssl rand -hex 32` and put it in `.env` as `MENTAT_GATE_SECRET` on **both** the home server and the deploy machine.
+5. **Users:** run `make cloud-user u=<name>` for each person, put the lines in the deploy machine's `.env` as `HTPASSWD`, and share the passwords yourself.
+6. **Home server, Mentat:** run `git pull && make prod-up-remote`.
+7. **Home server, router:** after merging the smart-build-ai router PR, run `git pull` and restart the router (`docker-compose -f router/docker-compose.router.yml up -d`). Check that `curl -s -o /dev/null -w '%{http_code}' https://<NGROK_PERMANENT_DOMAIN>/mentat/api/v1/health` returns **403**, which means the gate is working.
+8. **Deploy machine:** set `API_UPSTREAM_HOST` in `.env` to your `NGROK_PERMANENT_DOMAIN` (from the router's `.env`), then run `make cloud-deploy`. The managed certificate for `learn.reportnote.app` can take 15–60 minutes after the CNAME resolves.
