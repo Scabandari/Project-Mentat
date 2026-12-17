@@ -7,3 +7,9 @@ dist/
 .mypy_cache/
 .ruff_cache/
 backups/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan

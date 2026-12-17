@@ -3,11 +3,13 @@ SHELL := /bin/bash
 
 COMPOSE      := docker compose
 COMPOSE_PROD := docker compose -f docker-compose.yml -f docker-compose.prod.yml
+COMPOSE_REMOTE := $(COMPOSE_PROD) -f docker-compose.remote.yml
 API          := $(COMPOSE) exec api
 DB_USER      ?= mentat
 DB_NAME      ?= mentat
 
-.PHONY: help setup up down restart build ps logs prod-up prod-down prod-logs \
+.PHONY: help setup up down restart build ps logs prod-up prod-down prod-logs prod-up-remote \
+        cloud-init cloud-plan cloud-deploy cloud-url cloud-password \
         migrate migration downgrade seed psql db-reset backup restore \
         test test-api test-web lint fmt typecheck check gen-api \
         shell-api shell-web clean
@@ -51,6 +53,44 @@ prod-down: ## Stop prod stack
 
 prod-logs: ## Tail prod logs (s=service)
 	$(COMPOSE_PROD) logs -f $(s)
+
+prod-up-remote: ## Prod stack + remote-access gate on the shared router network (SPEC §11)
+	@grep -qE '^MENTAT_GATE_SECRET=.{32,}' .env || (echo "Set MENTAT_GATE_SECRET in .env (openssl rand -hex 32)"; exit 1)
+	@docker network inspect mentat_edge >/dev/null 2>&1 || docker network create mentat_edge
+	$(COMPOSE_REMOTE) up -d --build --wait
+
+# ---------- Cloud Run frontend (SPEC §11) ----------
+# Terraform (infra/terraform) is the only deploy path. Images are tagged with the git SHA;
+# rollback = make cloud-deploy from an older commit. Secrets come from .env via infra/tf.sh.
+CLOUD_REGION  := us-east1
+CLOUD_PROJECT := sbai-398819
+CLOUD_IMAGE   := $(CLOUD_REGION)-docker.pkg.dev/$(CLOUD_PROJECT)/mentat-images/mentat-web
+SHA           := $(shell git rev-parse --short HEAD 2>/dev/null)
+TF            := infra/tf.sh
+# Tag for plans without a new build: IMAGE_TAG, else the deployed tag, else HEAD's SHA.
+CURRENT_TAG    = $${IMAGE_TAG:-$$($(TF) output -raw image_tag 2>/dev/null || echo $(SHA))}
+
+cloud-init: ## Once per machine: terraform init + create the image registry
+	$(TF) init
+	$(TF) apply -target=google_artifact_registry_repository.images -var image_tag=bootstrap
+
+cloud-plan: ## Plan Cloud Run infra changes (keeps the deployed image)
+	$(TF) plan -var image_tag=$(CURRENT_TAG)
+
+cloud-deploy: ## Build + push the frontend image (:<git sha>) and terraform apply
+	@git diff --quiet HEAD -- frontend nginx || (echo "Uncommitted changes in frontend/ or nginx/; commit first so the image tag matches the code"; exit 1)
+	gcloud auth configure-docker $(CLOUD_REGION)-docker.pkg.dev --quiet
+	docker build --platform linux/amd64 --target cloudrun --build-context nginxconf=nginx -t $(CLOUD_IMAGE):$(SHA) frontend
+	docker push $(CLOUD_IMAGE):$(SHA)
+	$(TF) apply -var image_tag=$(SHA)
+
+cloud-url: ## Print the frontend URLs and the DNS record to create
+	@$(TF) output
+
+cloud-password: ## Generate the HTPASSWD line for .env (prompts for a password)
+	@read -rp "Username [ryan]: " u; u=$${u:-ryan}; \
+	hash=$$(openssl passwd -apr1) || exit 1; \
+	echo; echo "Add this line to .env (single quotes matter):"; echo "HTPASSWD='$$u:$$hash'"
 
 # ---------- Database ----------
 migrate: ## Apply all migrations

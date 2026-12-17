@@ -21,3 +21,16 @@ RUN pnpm build
 # ---------- prod: nginx serving the SPA + proxying /api ----------
 FROM nginx:1.27-alpine AS prod
 COPY --from=build /app/dist /usr/share/nginx/html
+
+# ---------- cloudrun: nginx serving the SPA behind basic auth, proxying /api to the home server ----------
+# Build: docker build --target cloudrun --build-context nginxconf=nginx frontend   (make cloud-deploy)
+FROM nginx:1.27-alpine AS cloudrun
+ENV NGINX_RESOLVER=169.254.169.254 \
+    NGINX_UPSTREAM_CA=/etc/ssl/certs/ca-certificates.crt
+RUN rm -f /etc/nginx/conf.d/default.conf
+COPY --from=build /app/dist /usr/share/nginx/html
+COPY --from=nginxconf cloudrun.conf.template /etc/nginx/templates/default.conf.template
+COPY --from=nginxconf --chmod=755 cloudrun-entrypoint.sh /cloudrun-entrypoint.sh
+EXPOSE 8080
+ENTRYPOINT ["/cloudrun-entrypoint.sh"]
+CMD ["nginx", "-g", "daemon off;"]

@@ -1,0 +1,19 @@
+# Remote access (SPEC §11). Usage: make prod-up-remote
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.remote.yml up -d
+# Adds the :8081 gate to prod nginx and puts nginx on the external network `mentat_edge`
+# (alias mentat_nginx), which the shared ngrok router (smart-build-ai router/) also joins.
+services:
+  nginx:
+    environment:
+      MENTAT_GATE_SECRET: ${MENTAT_GATE_SECRET:?set MENTAT_GATE_SECRET in .env (openssl rand -hex 32)}
+    volumes:
+      - ./nginx/gate.conf.template:/etc/nginx/templates/gate.conf.template:ro
+    networks:
+      default: {}
+      mentat_edge:
+        aliases:
+          - mentat_nginx
+
+networks:
+  mentat_edge:
+    external: true

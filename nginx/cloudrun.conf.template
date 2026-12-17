@@ -1,0 +1,88 @@
+# Cloud Run frontend (learn.reportnote.app). Rendered by the nginx image's envsubst step from
+# /etc/nginx/templates/default.conf.template. Env: API_UPSTREAM_HOST, MENTAT_GATE_SECRET,
+# NGINX_RESOLVER, NGINX_UPSTREAM_CA (the last two have defaults in the Dockerfile).
+
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+
+    server_tokens off;
+    client_max_body_size 5m;
+
+    gzip on;
+    gzip_types text/plain text/css application/json application/javascript image/svg+xml;
+    gzip_min_length 1024;
+
+    # Single-user access. The browser remembers the credential; /api inherits it.
+    auth_basic "Mentat";
+    auth_basic_user_file /etc/nginx/htpasswd;
+
+    # Resolve the upstream at request time (Cloud Run's metadata DNS) so IP changes are picked up.
+    resolver ${NGINX_RESOLVER} valid=60s ipv6=off;
+
+    # Security headers. nginx drops server-level add_header in locations that declare their
+    # own add_header, so locations with Cache-Control repeat them.
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+
+    # ---- Bot rules (same as the ReportNote client in smart-build-ai) ----
+    # Reject common scanner probes (the app is not WordPress/PHP)
+    location ~* ^/(wp-admin|wp-login|wp-content|wp-includes|xmlrpc|\.git|\.env) {
+        return 404;
+    }
+    location ~* \.php$ {
+        return 404;
+    }
+    location = /robots.txt {
+        auth_basic off;
+        try_files $uri =404;
+    }
+
+    # ---- API: home server via the shared ngrok router (/mentat/ -> gate :8081 -> api) ----
+    location ^~ /api/ {
+        set $api_host "${API_UPSTREAM_HOST}";
+        proxy_pass https://$api_host/mentat$request_uri;
+
+        proxy_ssl_server_name on;
+        proxy_ssl_name $api_host;
+        proxy_ssl_verify on;
+        proxy_ssl_verify_depth 3;
+        proxy_ssl_trusted_certificate ${NGINX_UPSTREAM_CA};
+
+        proxy_http_version 1.1;
+        proxy_set_header Host $api_host;
+        proxy_set_header X-Mentat-Gate "${MENTAT_GATE_SECRET}";
+        proxy_set_header ngrok-skip-browser-warning "1";
+        # Never forward the basic-auth credential upstream
+        proxy_set_header Authorization "";
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 60s;
+    }
+
+    # Hashed build assets: cache forever
+    location ^~ /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Frame-Options DENY always;
+        add_header Referrer-Policy strict-origin-when-cross-origin always;
+        try_files $uri =404;
+    }
+
+    # Missing files with an extension are real 404s, not the SPA shell
+    location ~* \.(xml|txt|map|json|ico|png|jpe?g|svg|js|css|webmanifest|woff2?)$ {
+        try_files $uri =404;
+    }
+
+    # SPA fallback; never cache index.html
+    location / {
+        add_header Cache-Control "no-cache";
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Frame-Options DENY always;
+        add_header Referrer-Policy strict-origin-when-cross-origin always;
+        try_files $uri /index.html;
+    }
+}

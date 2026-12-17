@@ -27,7 +27,7 @@
 | Stakes format | **User toggle: `live` / `online`**, stored in `users.settings.stakes_format`. Generators render $ amounts with chip-rounded, uneven sizes (live) or bb + pot-% sizes (online). Same math, different presentation. |
 | Preflop ranges | **Separate pack** (`preflop-ranges`), v2, needs the `range` answer type. |
 | Offline | Not in v1. PWA shell + offline queue can come later. |
-| Hosting | Self-hosted on Ryan's home server via `make prod-up`. v1 served on `http://localhost:8473` (nginx; override with `HTTP_PORT`). Subdomain + TLS is a follow-up (see §3 Infra). |
+| Hosting | Self-hosted on Ryan's home server via `make prod-up`, served on `http://localhost:8473` (nginx; override with `HTTP_PORT`). Remote access: the frontend on **Cloud Run at `learn.reportnote.app`** (password-protected), proxying `/api` to the home server (see §11). |
 
 ---
 
@@ -66,7 +66,7 @@
 | Orchestration | **Docker Compose**: `docker-compose.yml` (dev) + `docker-compose.prod.yml` (override) |
 | Dev | `db`, `api` (uvicorn `--reload`, source mounted), `web` (Vite dev server, proxies `/api` → `api`) |
 | Prod | `db`, `api` (uvicorn workers), `nginx` (serves built SPA, proxies `/api`, gzip, cache headers). Runs on the home server, bound to `localhost:8473`; Postgres not exposed outside the compose network. `restart: unless-stopped` on all services. |
-| Public access (follow-up) | **Cloudflare Tunnel** (`cloudflared` service in prod compose) → subdomain. No port forwarding, no exposed home IP, TLS handled by Cloudflare. Alternative: Caddy with auto Let's Encrypt + router port-forward. Auth must ship before exposing publicly. |
+| Remote access | **Cloud Run frontend (basic auth) → existing ngrok router (smart-build-ai `router/`) → home API**, deployed with Terraform from the Makefile. See §11. |
 | Backups | Nightly `pg_dump` to a mounted host dir (`make backup` / `make restore f=`), keep 14 days. |
 | Config | `.env` (gitignored) + `.env.example` |
 | Tasks | **Makefile** (`make help`) |
@@ -461,10 +461,102 @@ Full card-by-card curriculum in **[CURRICULUM.md](CURRICULUM.md)**: 11 sections 
 | **M3: Betting math** ✅ | Sections 5–9, capstone, Drill mode, stats. |
 | **M4: Topics** | Packs as topics, per-pack limits, lesson-quiz decks, authored multiple choice, `cloud-infra` pack (AWS + Terraform). |
 | **M5: Generic learning** | LLM deck builder, CSV import, user-created decks. |
-| **v2** | Auth → subdomain via Cloudflare Tunnel, PWA/offline, section 10, `preflop-ranges` pack. |
+| **M6: Remote access** ✅ | Cloud Run frontend at `learn.reportnote.app` with basic auth, `/mentat/` route on the existing ngrok router to the home API with a shared-secret gate, Terraform + Makefile deploy (§11). |
+| **v2** | Multi-user auth, PWA/offline, section 10, `preflop-ranges` pack. |
 
 ---
 
 ## 10. Open Questions
 1. LLM provider for the tutor: Anthropic by default?
 2. Daily new-card limit default (proposal: 10).
+
+---
+
+## 11. Remote access (Cloud Run)
+
+**Goal:** use Mentat from anywhere at `https://learn.reportnote.app` for Ryan only (single user). Cost and complexity match the ReportNote client in smart-build-ai: one Cloud Run service, Artifact Registry, a domain mapping and Terraform state in GCS. No IAP, no Secret Manager, no Cloudflare, no load balancer. The home deploy (`make prod-up`, LAN on :8473) stays unchanged.
+
+### 11.1 Architecture
+
+```
+Browser ──HTTPS──▶ learn.reportnote.app (Cloud Run domain mapping, Google-managed cert)
+                     ▼
+                   Cloud Run `mentat-web` (nginx: basic auth, SPA, /api proxy)
+                     │  /api/* ──HTTPS──▶ https://<NGROK_PERMANENT_DOMAIN>/mentat/api/*
+                     │  adds header  X-Mentat-Gate: <secret>
+                     ▼
+Home server (existing):  ngrok ─▶ shared_nginx (smart-build-ai router/)
+                                    ├─ /stage/   ─▶ stage_nginx ─▶ ReportNote API   (unchanged)
+                                    └─ /mentat/  ─▶ Mentat nginx :8081 "gate" ─▶ api:8000 ─▶ Postgres
+                                                     403 unless X-Mentat-Gate matches
+```
+
+- **Frontend:** the same SPA build, served by nginx on Cloud Run. `/api` stays same-origin, so there's no CORS work and no frontend code change.
+- **Access:** a single nginx **basic auth** credential (Ryan's) on Cloud Run, which the browser remembers. There are no user accounts. It exists only because the app is public on the internet and the tutor spends Anthropic credits, so anyone who finds the URL would otherwise be using them.
+- **Route to the API:** **reuse the existing ngrok tunnel and router** that already expose ReportNote's API from the home server. That means no new tunnel, no static IP, no port forwarding and no extra ngrok domain. The router gets a `/mentat/` location that strips the prefix and proxies to Mentat's nginx on a shared Docker network. The ngrok domain is public, so Mentat's nginx listens on a dedicated **gate** server (`:8081`, not published to the LAN). It returns 403 unless `X-Mentat-Gate` equals `MENTAT_GATE_SECRET`. Only Cloud Run's nginx sends that header, and it also sends `ngrok-skip-browser-warning`.
+- **Considered and rejected for now:**
+  - **IAP:** free, and it stops bots before they reach the container. But it needs `google-beta`, a one-time manual console setup because the project has no organization, and per-identity IAM bindings, which is more setup than a single-user app needs.
+  - **Tailscale Funnel:** a second tunnel when one already exists.
+  - **Cloudflare Tunnel:** it means moving `reportnote.app`'s nameservers off Porkbun.
+  - **Port forward + static IP:** exposes your home IP.
+
+### 11.2 Repo changes
+
+**Project-Mentat**
+
+| Path | Change |
+|---|---|
+| `infra/terraform/versions.tf` | `google` provider. GCS backend in bucket `sbai-398819-terraform-state`, with its **own prefix `project-mentat`** so it never shares state with another stack. |
+| `infra/terraform/main.tf` | Artifact Registry `mentat-images` (us-east1, cleanup policy: keep the 5 newest images, delete the rest after 30 days). Cloud Run v2 `mentat-web`: public invoker (`allUsers`, as on ReportNote), `cpu_idle = true`, min 0 / max 1 instance, 256Mi, port 8080, env `API_UPSTREAM_HOST`, `MENTAT_GATE_SECRET`, `HTPASSWD`. Domain mapping `learn.reportnote.app`. |
+| `infra/terraform/variables.tf`, `outputs.tf`, `terraform.tfvars` | Non-secret values are committed (project, region `us-east1`, domain). Secrets are `sensitive = true` variables passed from `.env` as `TF_VAR_*` by `infra/tf.sh`. They end up in the private state bucket, which is acceptable at this scale. Outputs: the run.app URL and the DNS record to create. |
+| `frontend/Dockerfile` | New `cloudrun` stage: `nginx:1.27-alpine` with `dist`, `nginx/cloudrun.conf.template`, and a 3-line entrypoint that writes `$HTPASSWD` to a file and then hands off to the stock entrypoint, which runs envsubst on the templates. The existing `prod` stage is untouched. |
+| `nginx/cloudrun.conf.template` | `listen 8080`, `auth_basic` using that htpasswd file. `/api/` proxies to `https://${API_UPSTREAM_HOST}/mentat/api/` resolved at request time (`resolver`, Cloud Run metadata DNS), upstream certificate verified (`proxy_ssl_verify on`), with `proxy_ssl_server_name on`, `Host ${API_UPSTREAM_HOST}`, `X-Mentat-Gate ${MENTAT_GATE_SECRET}`, `ngrok-skip-browser-warning: 1`. Same security headers and caching as `nginx/nginx.conf`, plus the bot rules in §11.4. |
+| `nginx/gate.conf.template` | `:8081` server: returns 403 unless the header matches, otherwise proxies to `api:8000`. Only loaded by the remote override below. |
+| `docker-compose.remote.yml` (new) | Override used only by `make prod-up-remote`. It mounts the gate template with `MENTAT_GATE_SECRET` and puts nginx on the external network **`mentat_edge`** under the alias `mentat_nginx`. Plain `make prod-up` behaves exactly as today. |
+| `frontend/public/robots.txt` | `User-agent: *` / `Disallow: /` |
+| `Makefile` | `cloud-init` (terraform init + targeted apply of the registry, so the first push has somewhere to go), `cloud-plan`, `cloud-deploy` (build with `--platform linux/amd64`, push `:$(git sha)`, then `terraform apply -var image_tag=<sha>`), `cloud-url`, `cloud-password` (prompts for your password and prints the `HTPASSWD` line), `prod-up-remote` (creates the `mentat_edge` network if missing, then starts prod plus the remote override). Auth is your gcloud login, with no key files. Terraform is the only deploy path. |
+| `.env.example` | `MENTAT_GATE_SECRET`, `API_UPSTREAM_HOST`, `HTPASSWD`. |
+| `README.md` | New "Remote access" section covering how to deploy and the manual checklist in §11.5. |
+| CI | `terraform fmt -check` + `validate` (no cloud credentials), a gate smoke test (403 without the secret, 200 with it), and a Cloud Run image smoke test (401 / 200 / bot 404s). |
+
+**smart-build-ai (`router/`)**, a separate small PR:
+
+| Path | Change |
+|---|---|
+| `router/nginx.conf` | Add a `location /mentat/` block: `set $mentat_upstream http://mentat_nginx:8081`, strip the prefix, and use the same proxy headers and Docker-DNS resolver pattern as `/stage/`, so the router still starts when Mentat is down. |
+| `router/docker-compose.router.yml` | `shared_nginx` joins the external `mentat_edge` network. Also remove the `prod_network` attachment on `nginx`: that network is no longer defined in the file (it's commented out), so the next `docker-compose up` of the router would fail. |
+
+### 11.3 Deploy flow
+
+```bash
+make cloud-init            # once per machine
+make cloud-deploy          # build, push :<sha>, terraform apply
+```
+
+Each deploy is a Terraform plan whose diff is the image tag. To roll back, run `make cloud-deploy` from an older commit. To change your password, run `make cloud-password`, update `HTPASSWD` in `.env`, and run `make cloud-deploy`.
+
+### 11.4 Bot-traffic and cost controls
+
+These are the same fixes as the ReportNote client in smart-build-ai (Nov 2026):
+
+1. `cpu_idle = true`: request-based billing, so CPU is charged only while a request is being handled.
+2. nginx returns 404 for scanner probes: `wp-admin`, `wp-login`, `wp-content`, `wp-includes`, `xmlrpc`, `.git`, `.env`, `*.php`.
+3. Missing files with an extension (`xml txt map json ico png jpe?g svg js css`) get a real 404 instead of the SPA shell.
+4. `robots.txt` disallows everything.
+
+Additions for Mentat:
+
+5. `min_instance_count = 0`, `max_instance_count = 1`: nothing runs when idle, and the single instance caps the worst-case bill.
+6. Basic auth returns 401 to everyone without a login straight from nginx, so bots never get the app or reach the API.
+7. On the home side, the ngrok domain is already public and gets scanned. The `/mentat/` gate returns 403 in nginx, so scans never reach FastAPI or the tutor's Anthropic key, and you only pay a few bytes of ngrok traffic each time.
+
+### 11.5 Manual steps only Ryan can do (these go in the README)
+
+1. **Porkbun DNS:** add a CNAME record `learn` → `ghs.googlehosted.com`, TTL 600. Don't change any other records.
+2. **Domain verification:** `reportnote.app` is already mapped in project `sbai-398819`, so it's verified. Confirm it's verified under the Google account that runs Terraform (Search Console). If it isn't, the domain-mapping apply fails.
+3. **gcloud on the deploy machine:** run `gcloud auth login` and `gcloud auth application-default login`.
+4. **Gate secret:** generate it with `openssl rand -hex 32` and put it in `.env` as `MENTAT_GATE_SECRET` on **both** the home server and the deploy machine.
+5. **Password:** run `make cloud-password`, then put the output in the deploy machine's `.env` as `HTPASSWD`.
+6. **Home server, Mentat:** run `git pull && make prod-up-remote`.
+7. **Home server, router:** after merging the smart-build-ai router PR, run `git pull` and restart the router (`docker-compose -f router/docker-compose.router.yml up -d`). Check that `curl -s -o /dev/null -w '%{http_code}' https://<NGROK_PERMANENT_DOMAIN>/mentat/api/v1/health` returns **403**, which means the gate is working.
+8. **Deploy machine:** set `API_UPSTREAM_HOST` in `.env` to your `NGROK_PERMANENT_DOMAIN` (from the router's `.env`), then run `make cloud-deploy`. The managed certificate for `learn.reportnote.app` can take 15–60 minutes after the CNAME resolves.

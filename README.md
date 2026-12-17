@@ -58,5 +58,72 @@ make backup       # pg_dump to ./backups (14-day retention), cron this nightly
 make restore f=backups/mentat-YYYYMMDD-HHMMSS.dump
 ```
 
-Override the bind address/port with `HTTP_BIND` / `HTTP_PORT` in `.env`. Public access via a
-Cloudflare Tunnel subdomain is planned (see SPEC §3); auth must land first.
+Override the bind address/port with `HTTP_BIND` / `HTTP_PORT` in `.env`.
+
+## Remote access (learn.reportnote.app)
+
+The frontend runs on Cloud Run behind a single basic-auth login. `/api` goes through the
+existing ngrok tunnel and shared router on the home server (smart-build-ai `router/`, route
+`/mentat/`) to a gate on Mentat's prod nginx, which rejects anything without the shared secret.
+Design and cost controls: SPEC §11.
+
+```
+learn.reportnote.app ─▶ Cloud Run mentat-web (nginx: basic auth + SPA)
+   /api ─▶ https://<ngrok domain>/mentat/api ─▶ shared_nginx ─▶ mentat_nginx:8081 (gate) ─▶ api
+```
+
+**Home server:** `make prod-up-remote` replaces `make prod-up`. It's the same stack plus the gate,
+on the `mentat_edge` network shared with the router. LAN access on :8473 is unchanged. Don't
+switch back to plain `make prod-up` or the gate goes away (remote `/api` then returns 502).
+
+**Deploy machine** (needs Docker, gcloud and Terraform >= 1.5):
+
+```bash
+make cloud-init        # once per machine: terraform init + create the image registry
+make cloud-deploy      # build + push :<git sha>, terraform apply (shows the plan; type yes)
+make cloud-plan        # preview infra changes without a new image
+make cloud-url         # URLs + the DNS record for the domain mapping
+make cloud-password    # new HTPASSWD line for .env (then make cloud-deploy)
+```
+
+Terraform (`infra/terraform`, state in `gs://sbai-398819-terraform-state/project-mentat/`) is the
+only deploy path. Images are tagged with the git SHA, so rolling back means running
+`make cloud-deploy` from an older commit. Secrets live in `.env` and reach Terraform through
+`infra/tf.sh`. `.env` must be shell-sourceable, so keep the single quotes around `HTPASSWD`.
+
+### One-time setup (only you can do these)
+
+1. **Porkbun DNS** for `reportnote.app`: add `CNAME learn → ghs.googlehosted.com`, TTL 600. Don't
+   change any other record.
+2. **Search Console:** confirm `reportnote.app` is verified under the Google account you'll run
+   Terraform as. It already is if that's the account that mapped `reportnote.app`. If it isn't,
+   the domain-mapping apply fails with a verification error.
+3. **gcloud** on the deploy machine: `gcloud auth login` (for `docker push`) and
+   `gcloud auth application-default login` (for Terraform).
+4. **Gate secret:** `openssl rand -hex 32`. Put it in `.env` as `MENTAT_GATE_SECRET` on **both**
+   the home server and the deploy machine.
+5. **Password:** `make cloud-password`, then put the `HTPASSWD='…'` line in the deploy
+   machine's `.env`.
+6. **Router** (smart-build-ai, home server): pull the `/mentat/` route (smart-build-ai PR #17)
+   and restart the router so it joins `mentat_edge`:
+   ```bash
+   docker network create mentat_edge 2>/dev/null || true
+   cd /path/to/smart-build-ai && git pull && docker-compose -f router/docker-compose.router.yml up -d
+   ```
+7. **Mentat** (home server): `git pull && make prod-up-remote`. Then check from anywhere:
+   `curl -s -o /dev/null -w '%{http_code}\n' https://<ngrok domain>/mentat/api/v1/health` should
+   print **403**, which means the gate is up and blocking requests without the secret.
+8. **Deploy machine:** set `API_UPSTREAM_HOST` to the router's `NGROK_PERMANENT_DOMAIN` (bare
+   hostname), then `make cloud-init && make cloud-deploy`. The certificate for
+   `learn.reportnote.app` can take 15–60 minutes after the CNAME resolves. Until then the
+   `run_app_url` from `make cloud-url` works.
+9. **Commit `infra/terraform/.terraform.lock.hcl`** after the first `make cloud-init`.
+
+**Troubleshooting**
+
+| Symptom | Likely cause |
+|---|---|
+| 502 on `/api` from Cloud Run | Router can't reach `mentat_nginx` (router not on `mentat_edge`, or Mentat started with plain `prod-up`), or the ngrok tunnel is down |
+| 403 on `/api` from Cloud Run | `MENTAT_GATE_SECRET` differs between the home `.env` and the deploy `.env`; fix it, then `make cloud-deploy` and/or `make prod-up-remote` |
+| Login prompt rejects your password | `HTPASSWD` lost its single quotes in `.env`; regenerate with `make cloud-password` |
+| Domain shows a certificate error | Managed cert still provisioning; check the CNAME with `dig learn.reportnote.app CNAME` |
