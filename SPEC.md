@@ -461,7 +461,7 @@ Full card-by-card curriculum in **[CURRICULUM.md](CURRICULUM.md)**: 11 sections 
 | **M3: Betting math** ✅ | Sections 5–9, capstone, Drill mode, stats. |
 | **M4: Topics** | Packs as topics, per-pack limits, lesson-quiz decks, authored multiple choice, `cloud-infra` pack (AWS + Terraform). |
 | **M5: Generic learning** | LLM deck builder, CSV import, user-created decks. |
-| **M6: Remote access** | Cloud Run frontend at `learn.reportnote.app` with basic auth, `/mentat/` route on the existing ngrok router to the home API with a shared-secret gate, Terraform + Makefile deploy (§11). |
+| **M6: Remote access** ✅ | Cloud Run frontend at `learn.reportnote.app` with basic auth, `/mentat/` route on the existing ngrok router to the home API with a shared-secret gate, Terraform + Makefile deploy (§11). |
 | **v2** | Multi-user auth, PWA/offline, section 10, `preflop-ranges` pack. |
 
 ---
@@ -472,7 +472,7 @@ Full card-by-card curriculum in **[CURRICULUM.md](CURRICULUM.md)**: 11 sections 
 
 ---
 
-## 11. Remote access (Cloud Run) — draft for review
+## 11. Remote access (Cloud Run)
 
 **Goal:** use Mentat from anywhere at `https://learn.reportnote.app` for Ryan only (single user). Cost and complexity match the ReportNote client in smart-build-ai: one Cloud Run service, Artifact Registry, a domain mapping and Terraform state in GCS. No IAP, no Secret Manager, no Cloudflare, no load balancer. The home deploy (`make prod-up`, LAN on :8473) stays unchanged.
 
@@ -507,17 +507,17 @@ Home server (existing):  ngrok ─▶ shared_nginx (smart-build-ai router/)
 | Path | Change |
 |---|---|
 | `infra/terraform/versions.tf` | `google` provider. GCS backend in bucket `sbai-398819-terraform-state`, with its **own prefix `project-mentat`** so it never shares state with another stack. |
-| `infra/terraform/main.tf` | Artifact Registry `mentat-images` (us-east1). Cloud Run v2 `mentat-web`: public invoker (`allUsers`, as on ReportNote), `cpu_idle = true`, min 0 / max 1 instance, 256Mi, port 8080, env `API_UPSTREAM_HOST`, `MENTAT_GATE_SECRET`, `HTPASSWD`. Domain mapping `learn.reportnote.app`. |
-| `infra/terraform/variables.tf`, `outputs.tf`, `terraform.tfvars` | Non-secret values are committed (project, region `us-east1`, domain). Secrets are `sensitive = true` variables passed from `.env` as `TF_VAR_*`. They end up in the private state bucket, which is acceptable at this scale. Outputs: the run.app URL and the DNS record to create. |
+| `infra/terraform/main.tf` | Artifact Registry `mentat-images` (us-east1, cleanup policy: keep the 5 newest images, delete the rest after 30 days). Cloud Run v2 `mentat-web`: public invoker (`allUsers`, as on ReportNote), `cpu_idle = true`, min 0 / max 1 instance, 256Mi, port 8080, env `API_UPSTREAM_HOST`, `MENTAT_GATE_SECRET`, `HTPASSWD`. Domain mapping `learn.reportnote.app`. |
+| `infra/terraform/variables.tf`, `outputs.tf`, `terraform.tfvars` | Non-secret values are committed (project, region `us-east1`, domain). Secrets are `sensitive = true` variables passed from `.env` as `TF_VAR_*` by `infra/tf.sh`. They end up in the private state bucket, which is acceptable at this scale. Outputs: the run.app URL and the DNS record to create. |
 | `frontend/Dockerfile` | New `cloudrun` stage: `nginx:1.27-alpine` with `dist`, `nginx/cloudrun.conf.template`, and a 3-line entrypoint that writes `$HTPASSWD` to a file and then hands off to the stock entrypoint, which runs envsubst on the templates. The existing `prod` stage is untouched. |
-| `nginx/cloudrun.conf.template` | `listen 8080`, `auth_basic` using that htpasswd file. `/api/` proxies to `https://${API_UPSTREAM_HOST}/mentat/api/` with `proxy_ssl_server_name on`, `Host ${API_UPSTREAM_HOST}`, `X-Mentat-Gate ${MENTAT_GATE_SECRET}`, `ngrok-skip-browser-warning: 1`. Same security headers and caching as `nginx/nginx.conf`, plus the bot rules in §11.4. |
+| `nginx/cloudrun.conf.template` | `listen 8080`, `auth_basic` using that htpasswd file. `/api/` proxies to `https://${API_UPSTREAM_HOST}/mentat/api/` resolved at request time (`resolver`, Cloud Run metadata DNS), upstream certificate verified (`proxy_ssl_verify on`), with `proxy_ssl_server_name on`, `Host ${API_UPSTREAM_HOST}`, `X-Mentat-Gate ${MENTAT_GATE_SECRET}`, `ngrok-skip-browser-warning: 1`. Same security headers and caching as `nginx/nginx.conf`, plus the bot rules in §11.4. |
 | `nginx/gate.conf.template` | `:8081` server: returns 403 unless the header matches, otherwise proxies to `api:8000`. Only loaded by the remote override below. |
 | `docker-compose.remote.yml` (new) | Override used only by `make prod-up-remote`. It mounts the gate template with `MENTAT_GATE_SECRET` and puts nginx on the external network **`mentat_edge`** under the alias `mentat_nginx`. Plain `make prod-up` behaves exactly as today. |
 | `frontend/public/robots.txt` | `User-agent: *` / `Disallow: /` |
-| `Makefile` | `cloud-init`, `cloud-plan`, `cloud-deploy` (build with `--platform linux/amd64`, push `:$(git sha)`, then `terraform apply -var image_tag=<sha>`), `cloud-url`, `cloud-password` (prompts for your password and prints the `HTPASSWD` line), `prod-up-remote` (creates the `mentat_edge` network if missing, then starts prod plus the remote override). Auth is your gcloud login, with no key files. Terraform is the only deploy path. |
+| `Makefile` | `cloud-init` (terraform init + targeted apply of the registry, so the first push has somewhere to go), `cloud-plan`, `cloud-deploy` (build with `--platform linux/amd64`, push `:$(git sha)`, then `terraform apply -var image_tag=<sha>`), `cloud-url`, `cloud-password` (prompts for your password and prints the `HTPASSWD` line), `prod-up-remote` (creates the `mentat_edge` network if missing, then starts prod plus the remote override). Auth is your gcloud login, with no key files. Terraform is the only deploy path. |
 | `.env.example` | `MENTAT_GATE_SECRET`, `API_UPSTREAM_HOST`, `HTPASSWD`. |
 | `README.md` | New "Remote access" section covering how to deploy and the manual checklist in §11.5. |
-| CI | Add `terraform fmt -check` and `terraform validate`. No cloud credentials needed. |
+| CI | `terraform fmt -check` + `validate` (no cloud credentials), a gate smoke test (403 without the secret, 200 with it), and a Cloud Run image smoke test (401 / 200 / bot 404s). |
 
 **smart-build-ai (`router/`)**, a separate small PR:
 

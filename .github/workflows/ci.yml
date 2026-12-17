@@ -60,6 +60,18 @@ jobs:
       - run: pnpm vitest run
       - run: pnpm build
 
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive -diff
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+
   stack:
     runs-on: ubuntu-latest
     needs: [backend, frontend]
@@ -71,5 +83,30 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build --wait
           curl -fsS http://localhost:8473/api/v1/health
           curl -fsS http://localhost:8473/ | grep -q '<title>Mentat</title>'
+      - name: Remote-access gate smoke test
+        run: |
+          S=$(openssl rand -hex 32)
+          echo "MENTAT_GATE_SECRET=$S" >> .env
+          docker network create mentat_edge
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.remote.yml up -d --wait
+          gate() { docker run --rm --network mentat_edge curlimages/curl:8.11.1 -s -o /dev/null -w '%{http_code}' "$@" http://mentat_nginx:8081/api/v1/health; }
+          test "$(gate)" = 403
+          test "$(gate -H 'X-Mentat-Gate: wrong')" = 403
+          test "$(gate -H "X-Mentat-Gate: $S")" = 200
+          curl -fsS http://localhost:8473/api/v1/health
+      - name: Cloud Run image smoke test
+        run: |
+          docker build --target cloudrun --build-context nginxconf=nginx -t mentat-web:ci frontend
+          docker run -d --name mentat-web -p 8080:8080 -e HTPASSWD="ci:$(openssl passwd -apr1 ci)" \
+            -e API_UPSTREAM_HOST=example.invalid -e MENTAT_GATE_SECRET=ci mentat-web:ci
+          sleep 3
+          code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          test "$(code http://localhost:8080/)" = 401
+          test "$(code -u ci:ci http://localhost:8080/)" = 200
+          test "$(code -u ci:ci http://localhost:8080/nope.js)" = 404
+          test "$(code http://localhost:8080/wp-admin/)" = 404
+          test "$(code http://localhost:8080/robots.txt)" = 200
       - if: failure()
-        run: docker compose -f docker-compose.yml -f docker-compose.prod.yml logs
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.remote.yml logs || true
+          docker logs mentat-web || true
