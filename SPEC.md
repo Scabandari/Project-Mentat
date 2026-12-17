@@ -66,7 +66,7 @@
 | Orchestration | **Docker Compose**: `docker-compose.yml` (dev) + `docker-compose.prod.yml` (override) |
 | Dev | `db`, `api` (uvicorn `--reload`, source mounted), `web` (Vite dev server, proxies `/api` → `api`) |
 | Prod | `db`, `api` (uvicorn workers), `nginx` (serves built SPA, proxies `/api`, gzip, cache headers). Runs on the home server, bound to `localhost:8473`; Postgres not exposed outside the compose network. `restart: unless-stopped` on all services. |
-| Remote access | **Cloud Run frontend (basic auth) → existing ngrok router (smart-build-ai `router/`) → home API**, deployed with Terraform from the Makefile. See §11. |
+| Remote access | **Cloud Run frontend (basic auth) → existing ngrok tunnel + `reports_nginx` (smart-build-ai `reports-stage`) → home API**, deployed with Terraform from the Makefile. See §11. |
 | Backups | Nightly `pg_dump` to a mounted host dir (`make backup` / `make restore f=`), keep 14 days. |
 | Config | `.env` (gitignored) + `.env.example` |
 | Tasks | **Makefile** (`make help`) |
@@ -461,7 +461,7 @@ Full card-by-card curriculum in **[CURRICULUM.md](CURRICULUM.md)**: 11 sections 
 | **M3: Betting math** ✅ | Sections 5–9, capstone, Drill mode, stats. |
 | **M4: Topics** | Packs as topics, per-pack limits, lesson-quiz decks, authored multiple choice, `cloud-infra` pack (AWS + Terraform). |
 | **M5: Generic learning** | LLM deck builder, CSV import, user-created decks. |
-| **M6: Remote access** ✅ | Cloud Run frontend at `learn.reportnote.app` with basic auth, `/mentat/` route on the existing ngrok router to the home API with a shared-secret gate, Terraform + Makefile deploy (§11). |
+| **M6: Remote access** ✅ | Cloud Run frontend at `learn.reportnote.app` with basic auth, `/mentat/` route on the existing ngrok tunnel's nginx (`reports_nginx`) to the home API with a shared-secret gate, Terraform + Makefile deploy (§11). |
 | **v2** | Multi-user auth, PWA/offline, section 10, `preflop-ranges` pack. |
 
 ---
@@ -485,15 +485,15 @@ Browser ──HTTPS──▶ learn.reportnote.app (Cloud Run domain mapping, Goo
                      │  /api/* ──HTTPS──▶ https://<NGROK_PERMANENT_DOMAIN>/mentat/api/*
                      │  adds header  X-Mentat-Gate: <secret>
                      ▼
-Home server (existing):  ngrok ─▶ shared_nginx (smart-build-ai router/)
-                                    ├─ /stage/   ─▶ stage_nginx ─▶ ReportNote API   (unchanged)
+Home server (existing):  ngrok ─▶ reports_nginx (smart-build-ai reports-stage)
+                                    ├─ /stage/reports/ ─▶ ReportNote API   (unchanged)
                                     └─ /mentat/  ─▶ Mentat nginx :8081 "gate" ─▶ api:8000 ─▶ Postgres
                                                      403 unless X-Mentat-Gate matches
 ```
 
 - **Frontend:** the same SPA build, served by nginx on Cloud Run. `/api` stays same-origin, so there's no CORS work and no frontend code change.
 - **Access:** a single nginx **basic auth** credential (Ryan's) on Cloud Run, which the browser remembers. There are no user accounts. It exists only because the app is public on the internet and the tutor spends Anthropic credits, so anyone who finds the URL would otherwise be using them.
-- **Route to the API:** **reuse the existing ngrok tunnel and router** that already expose ReportNote's API from the home server. That means no new tunnel, no static IP, no port forwarding and no extra ngrok domain. The router gets a `/mentat/` location that strips the prefix and proxies to Mentat's nginx on a shared Docker network. The ngrok domain is public, so Mentat's nginx listens on a dedicated **gate** server (`:8081`, not published to the LAN). It returns 403 unless `X-Mentat-Gate` equals `MENTAT_GATE_SECRET`. Only Cloud Run's nginx sends that header, and it also sends `ngrok-skip-browser-warning`.
+- **Route to the API:** **reuse the existing ngrok tunnel and its nginx (`reports_nginx`)** that already expose ReportNote's API from the home server. That means no new tunnel, no static IP, no port forwarding and no extra ngrok domain. `reports_nginx` gets a `/mentat/` location that strips the prefix and proxies to Mentat's nginx on a shared Docker network. The ngrok domain is public, so Mentat's nginx listens on a dedicated **gate** server (`:8081`, not published to the LAN). It returns 403 unless `X-Mentat-Gate` equals `MENTAT_GATE_SECRET`. Only Cloud Run's nginx sends that header, and it also sends `ngrok-skip-browser-warning`.
 - **Considered and rejected for now:**
   - **IAP:** free, and it stops bots before they reach the container. But it needs `google-beta`, a one-time manual console setup because the project has no organization, and per-identity IAM bindings, which is more setup than a single-user app needs.
   - **Tailscale Funnel:** a second tunnel when one already exists.
@@ -519,12 +519,12 @@ Home server (existing):  ngrok ─▶ shared_nginx (smart-build-ai router/)
 | `README.md` | New "Remote access" section covering how to deploy and the manual checklist in §11.5. |
 | CI | `terraform fmt -check` + `validate` (no cloud credentials), a gate smoke test (403 without the secret, 200 with it), and a Cloud Run image smoke test (401 / 200 / bot 404s). |
 
-**smart-build-ai (`router/`)**, a separate small PR:
+**smart-build-ai (`reports/`, stack `reports-stage`)**, separate PRs #17/#18 (the route first landed in the unused `router/` stack, then moved to `reports_nginx`):
 
 | Path | Change |
 |---|---|
-| `router/nginx.conf` | Add a `location /mentat/` block: `set $mentat_upstream http://mentat_nginx:8081`, strip the prefix, and use the same proxy headers and Docker-DNS resolver pattern as `/stage/`, so the router still starts when Mentat is down. |
-| `router/docker-compose.router.yml` | `shared_nginx` joins the external `mentat_edge` network. Also remove the `prod_network` attachment on `nginx`: that network is no longer defined in the file (it's commented out), so the next `docker-compose up` of the router would fail. |
+| `reports/nginx.reports-stage.conf` | Add a `location /mentat/` block: `set $mentat_upstream http://mentat_nginx:8081` with the Docker DNS resolver, and strip the prefix. Because the upstream is resolved per request, `reports_nginx` still starts when Mentat is down. |
+| `reports/docker-compose.stage.yml` | `reports_nginx` joins the external `mentat_edge` network, and `reports-build-deploy.sh` creates the network if it's missing. `router/` is marked unused (`router/README.md`): starting it would put a second ngrok agent on the same domain. |
 
 ### 11.3 Deploy flow
 
@@ -558,5 +558,5 @@ Additions for Mentat:
 4. **Gate secret:** generate it with `openssl rand -hex 32` and put it in `.env` as `MENTAT_GATE_SECRET` on **both** the home server and the deploy machine.
 5. **Password:** run `make cloud-password`, then put the output in the deploy machine's `.env` as `HTPASSWD`.
 6. **Home server, Mentat:** run `git pull && make prod-up-remote`.
-7. **Home server, router:** after merging the smart-build-ai router PR, run `git pull` and restart the router (`docker-compose -f router/docker-compose.router.yml up -d`). Check that `curl -s -o /dev/null -w '%{http_code}' https://<NGROK_PERMANENT_DOMAIN>/mentat/api/v1/health` returns **403**, which means the gate is working.
-8. **Deploy machine:** set `API_UPSTREAM_HOST` in `.env` to your `NGROK_PERMANENT_DOMAIN` (from the router's `.env`), then run `make cloud-deploy`. The managed certificate for `learn.reportnote.app` can take 15–60 minutes after the CNAME resolves.
+7. **Home server, ReportNote stack:** in `~/stage/smart-build-ai`, run `git pull`, then `docker compose -p reports-stage -f reports/docker-compose.stage.yml up -d --no-deps reports_nginx`. Then `curl -s -o /dev/null -w '%{http_code}' https://<NGROK_PERMANENT_DOMAIN>/mentat/api/v1/health` should return **403**, which means the gate is working.
+8. **Deploy machine:** set `API_UPSTREAM_HOST` in `.env` to your `NGROK_PERMANENT_DOMAIN` (from the ReportNote stack's environment), then run `make cloud-deploy`. The managed certificate for `learn.reportnote.app` can take 15–60 minutes after the CNAME resolves.
