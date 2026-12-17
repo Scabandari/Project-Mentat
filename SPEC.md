@@ -523,8 +523,8 @@ Home server (existing):  ngrok ─▶ reports_nginx (smart-build-ai reports-stag
 
 | Path | Change |
 |---|---|
-| `router/nginx.conf` | Add a `location /mentat/` block: `set $mentat_upstream http://mentat_nginx:8081`, strip the prefix, and use the same proxy headers and Docker-DNS resolver pattern as `/stage/`, so the router still starts when Mentat is down. |
-| `router/docker-compose.router.yml` | `shared_nginx` joins the external `mentat_edge` network. Also remove the `prod_network` attachment on `nginx`: that network is no longer defined in the file (it's commented out), so the next `docker-compose up` of the router would fail. |
+| `reports/nginx.reports-stage.conf` | Add a `location /mentat/` block: `set $mentat_upstream http://mentat_nginx:8081` with the Docker DNS resolver, and strip the prefix. Because the upstream is resolved per request, `reports_nginx` still starts when Mentat is down. |
+| `reports/docker-compose.stage.yml` | `reports_nginx` joins the external `mentat_edge` network, and `reports-build-deploy.sh` creates the network if it's missing. `router/` is marked unused (`router/README.md`): starting it would put a second ngrok agent on the same domain. |
 
 ### 11.3 Deploy flow
 
@@ -558,5 +558,5 @@ Additions for Mentat:
 4. **Gate secret:** generate it with `openssl rand -hex 32` and put it in `.env` as `MENTAT_GATE_SECRET` on **both** the home server and the deploy machine.
 5. **Password:** run `make cloud-password`, then put the output in the deploy machine's `.env` as `HTPASSWD`.
 6. **Home server, Mentat:** run `git pull && make prod-up-remote`.
-7. **Home server, router:** after merging the smart-build-ai router PR, run `git pull` and restart the router (`docker-compose -f router/docker-compose.router.yml up -d`). Check that `curl -s -o /dev/null -w '%{http_code}' https://<NGROK_PERMANENT_DOMAIN>/mentat/api/v1/health` returns **403**, which means the gate is working.
-8. **Deploy machine:** set `API_UPSTREAM_HOST` in `.env` to your `NGROK_PERMANENT_DOMAIN` (from the router's `.env`), then run `make cloud-deploy`. The managed certificate for `learn.reportnote.app` can take 15–60 minutes after the CNAME resolves.
+7. **Home server, ReportNote stack:** in `~/stage/smart-build-ai`, run `git pull`, then `docker compose -p reports-stage -f reports/docker-compose.stage.yml up -d --no-deps reports_nginx`. Then `curl -s -o /dev/null -w '%{http_code}' https://<NGROK_PERMANENT_DOMAIN>/mentat/api/v1/health` should return **403**, which means the gate is working.
+8. **Deploy machine:** set `API_UPSTREAM_HOST` in `.env` to your `NGROK_PERMANENT_DOMAIN` (from the ReportNote stack's environment), then run `make cloud-deploy`. The managed certificate for `learn.reportnote.app` can take 15–60 minutes after the CNAME resolves.
