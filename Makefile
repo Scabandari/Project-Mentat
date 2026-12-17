@@ -88,9 +88,12 @@ cloud-url: ## Print the frontend URLs and the DNS record to create
 	@$(TF) output
 
 cloud-password: ## Generate the HTPASSWD line for .env (prompts for a password)
-	@read -rp "Username [ryan]: " u; u=$${u:-ryan}; \
-	hash=$$(openssl passwd -apr1) || exit 1; \
-	echo; echo "Add this line to .env (single quotes matter):"; echo "HTPASSWD='$$u:$$hash'"
+	@read -rp "Username [ryan]: " u >&2; u=$${u:-ryan}; \
+	read -rsp "Password: " p1 >&2; echo >&2; read -rsp "Repeat password: " p2 >&2; echo >&2; \
+	if [ -z "$$p1" ]; then echo "Password can't be empty" >&2; exit 1; fi; \
+	if [ "$$p1" != "$$p2" ]; then echo "Passwords don't match" >&2; exit 1; fi; \
+	hash=$$(printf '%s' "$$p1" | openssl passwd -apr1 -stdin) || exit 1; \
+	echo "Add this line to .env (single quotes matter):" >&2; echo "HTPASSWD='$$u:$$hash'"
 
 # ---------- Database ----------
 migrate: ## Apply all migrations
