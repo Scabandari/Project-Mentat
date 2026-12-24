@@ -138,14 +138,11 @@ def reverse_implied(rng: Random, params: dict[str, Any], ctx: GenContext) -> Ins
     used.update(pair_hand)
     set_hand = retry(rng, lambda r: pick(off_rank * 2, r.sample(other, 2)))
 
-    options = {
-        f"{pretty(low)}: low flush draw": True,
-        f"{pretty(nut)}: nut flush draw": False,
-        f"{pretty(pair_hand)}: top pair": False,
-        f"{pretty(set_hand)}: bottom set": False,
-    }
-    correct = next(k for k, v in options.items() if v)
-    choices, cid = make_choices(rng, correct, [k for k in options if k != correct], n=4)
+    # Cards only: naming each hand would make "low flush draw" the answer every time.
+    correct = pretty(low)
+    choices, cid = make_choices(
+        rng, correct, [pretty(nut), pretty(pair_hand), pretty(set_hand)], n=4
+    )
     return Instance(
         prompt="Which hand has the worst **reverse implied odds** (it improves, but still loses a big pot)?",
         answer_type="choice",
@@ -155,7 +152,7 @@ def reverse_implied(rng: Random, params: dict[str, Any], ctx: GenContext) -> Ins
         scene={"board": board, "street": "flop"},
         shortcut="Non-nut draws hit and still lose: low flushes, the ignorant end of straights.",
         explanation_md=(
-            f"**{correct}.** When a third {sym} comes, every higher flush beats you, and those are "
+            f"**{correct}**, a low flush draw. When a third {sym} comes, every higher flush beats you, and those are "
             "exactly the hands that pay you off big. The nut flush draw can't be outdrawn by another flush."
         ),
     )

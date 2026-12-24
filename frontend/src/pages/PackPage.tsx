@@ -171,11 +171,13 @@ function DeckRow({
         </Link>
         <div className="mt-1.5 flex items-center gap-2">
           <Progress
-            value={deck.mastery * 100}
+            // Same number as the label beside it: quiz decks print their quiz score.
+            value={(quiz ? deck.quiz_score : deck.mastery) * 100}
             className="h-1"
-            aria-label={`${deck.name} mastery`}
+            aria-label={`${deck.name} ${quiz ? 'quiz score' : 'mastery'}`}
           />
-          <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
+          {/* Fixed width, so every row's bar is the same length and rows compare. */}
+          <span className="text-muted-foreground w-28 shrink-0 text-right text-xs tabular-nums">
             {empty
               ? 'soon'
               : quiz
@@ -185,8 +187,13 @@ function DeckRow({
         </div>
       </div>
       {quiz ? (
-        deck.quiz_mastered && (
-          <CircleCheck className="size-5 text-emerald-400" aria-label={`${deck.name} mastered`} />
+        deck.quiz_mastered ? (
+          <CircleCheck
+            className="size-5 shrink-0 text-emerald-400"
+            aria-label={`${deck.name} mastered`}
+          />
+        ) : (
+          <div className="size-5 shrink-0" />
         )
       ) : (
         <>

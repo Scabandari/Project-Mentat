@@ -15,7 +15,11 @@ function Progress({
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(pct)}
-      className={cn('bg-secondary relative h-1.5 w-full overflow-hidden rounded-full', className)}
+      className={cn(
+        // The track must stand out from bg-card, or a nearly full bar has no visible end point.
+        'bg-muted-foreground/30 relative h-1.5 w-full overflow-hidden rounded-full',
+        className,
+      )}
       {...props}
     >
       <div

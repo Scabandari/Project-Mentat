@@ -144,6 +144,22 @@ describe('PackPage', () => {
     expect(screen.getByRole('link', { name: 'All topics' })).toBeInTheDocument()
   })
 
+  it('draws the quiz score it prints, not long-term mastery', async () => {
+    mockApi({
+      'GET /api/v1/packs/cloud-infra': {
+        ...cloud,
+        decks: [deck({ mastery: 0.6, quiz_score: 0.89, quiz_attempts: 1, quiz_mastered: true })],
+      },
+      'GET /api/v1/packs': [pack(), poker],
+      'GET /api/v1/me/settings': {},
+    })
+    at('/t/cloud-infra', <Route path="/t/:packSlug" element={<PackPage />} />)
+    expect(await screen.findByText('mastered · 89%')).toBeInTheDocument()
+    const bar = screen.getByRole('progressbar', { name: 'Networking quiz score' })
+    expect(bar).toHaveAttribute('aria-valuenow', '89')
+    expect(bar.firstElementChild).toHaveStyle({ width: '89%' })
+  })
+
   it('scopes the Study button to the topic', async () => {
     const { calls } = mockApi({
       'GET /api/v1/packs/cloud-infra': cloud,

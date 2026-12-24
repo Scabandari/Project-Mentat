@@ -185,7 +185,7 @@ function DeckRow({ d }: { d: DeckStatRow }) {
           {d.reviews} · {pct(d.accuracy)} · {secs(d.median_latency_ms)}
         </span>
       </div>
-      <Progress value={d.mastery * 100} className="h-1" aria-label={`${d.deck_name} mastery`} />
+      <Progress value={d.accuracy * 100} className="h-1" aria-label={`${d.deck_name} accuracy`} />
     </Link>
   )
 }

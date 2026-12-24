@@ -67,6 +67,10 @@ easiest first. A deck has `cards` *or* `sections`, never both.
   one. A reviewer that sees only the chapter text must be able to answer its questions.
 - Every question has a `source` URL that actually backs its answer.
 - Exactly one defensible answer; wrong answers are believable mistakes, not filler.
+- **No tells:** someone who hasn't learned the material shouldn't beat guessing. Give all
+  choices the same length, structure and level of detail, and keep the justification in
+  `back_md`, not in the right answer. CI fails a deck where the right answer is usually the
+  longest or shortest choice.
 - Version-sensitive facts say which version they assume; prefer stable behavior over
   numbers that change (quotas, timeouts).
 - An independent reviewer (a person, or an agent that didn't write the deck) checks it
