@@ -49,6 +49,10 @@ describe('StatsPage', () => {
     expect(screen.getByText('17')).toBeInTheDocument()
     expect(screen.getByText('50% right · 25% on time')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Drill/ })).toBeEnabled()
+    expect(screen.getByRole('progressbar', { name: 'Outs & Draws accuracy' })).toHaveAttribute(
+      'aria-valuenow',
+      '50',
+    )
     expect(screen.getByRole('img', { name: 'Reviews per day' })).toBeInTheDocument()
   })
 })

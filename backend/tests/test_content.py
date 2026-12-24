@@ -6,7 +6,7 @@ from datetime import date
 import httpx
 import pytest
 
-from app.content.loader import PackDef, load_packs
+from app.content.loader import DeckDef, PackDef, load_packs
 from app.generators.registry import REGISTRY
 
 PACKS = load_packs()
@@ -55,11 +55,8 @@ async def test_cards_active_iff_static_or_generator_registered(
 @pytest.mark.parametrize(
     ("pack", "deck"), QUIZ_DECKS, ids=[f"{p.slug}/{d.slug}" for p, d in QUIZ_DECKS]
 )
-def test_lesson_quiz_decks_meet_the_authoring_bar(pack: PackDef, deck: object) -> None:
+def test_lesson_quiz_decks_meet_the_authoring_bar(pack: PackDef, deck: DeckDef) -> None:
     """The review checklist from the spec, as far as a machine can check it."""
-    from app.content.loader import DeckDef
-
-    assert isinstance(deck, DeckDef)
     if deck.sections:
         # Chapters: each teaches enough to answer its own 5-7 questions (closed-book rule).
         for sec in deck.sections:
@@ -77,3 +74,28 @@ def test_lesson_quiz_decks_meet_the_authoring_bar(pack: PackDef, deck: object) -
         assert c.back_md and len(c.back_md.split()) >= 8, f"{where}: explanation too thin"
     levels = {c.difficulty for c in deck.all_cards()}
     assert 3 in levels, f"{deck.slug}: every quiz should reach scenario level"
+
+
+# Below this many characters (commands, numbers, service names) length gives nothing away.
+SHORT_CHOICE = 25
+
+
+@pytest.mark.parametrize(
+    ("pack", "deck"), QUIZ_DECKS, ids=[f"{p.slug}/{d.slug}" for p, d in QUIZ_DECKS]
+)
+def test_answer_length_does_not_give_the_answer_away(pack: PackDef, deck: DeckDef) -> None:
+    """Picking the longest (or shortest) option must not beat guessing by much."""
+    longest = shortest = 0
+    cards = [c for c in deck.all_cards() if c.answer_type == "choice"]
+    for c in cards:
+        assert c.choices is not None and c.correct is not None
+        right = len(c.choices[c.correct])
+        wrong = [len(x) for i, x in enumerate(c.choices) if i != c.correct]
+        longest += right > max(wrong)
+        shortest += right < min(wrong)
+        if right > SHORT_CHOICE:
+            where = f"{pack.slug}/{deck.slug}/{c.slug}: right {right}, wrong {wrong}"
+            assert right <= 1.25 * max(wrong), f"{where}: right answer stands out as longest"
+            assert right >= 0.75 * min(wrong), f"{where}: right answer stands out as shortest"
+    assert longest <= 0.45 * len(cards), f"{deck.slug}: longest is right {longest}/{len(cards)}"
+    assert shortest <= 0.45 * len(cards), f"{deck.slug}: shortest is right {shortest}/{len(cards)}"
