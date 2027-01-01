@@ -64,8 +64,14 @@ sorts each chapter's questions easiest first. A deck has `cards` *or* `sections`
 Images work anywhere Markdown does: `![alt](https://...)`. In a question, keep the alt text
 neutral ("Road sign"), since it shows if the image fails to load.
 
+Diagrams are [Mermaid](https://mermaid.js.org) code blocks (` ```mermaid `). Use one where the
+idea is a path, a layout or a decision; lookups read better as tables. Give each an `accTitle`, and
+keep it at most two or three boxes wide, since lessons are read on a phone. CI checks that every
+diagram parses.
+
 ## Authoring bar (before merging)
 
+- Write for a junior engineer: define each term once, and work through a concrete example.
 - **Closed-book rule:** every fact a question tests is taught in its chapter or an earlier
   one. A reviewer that sees only the chapter text must be able to answer its questions.
 - Every question has a `source` URL that actually backs its answer.
