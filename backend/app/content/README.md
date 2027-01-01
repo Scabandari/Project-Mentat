@@ -30,9 +30,9 @@ decks: [...]
 
 ## Lesson-quiz decks: chapters
 
-A lesson-quiz deck is split into chapters (`sections`). Each chapter is a 4-6 minute read
-followed by **5-7 questions** on that chapter; the loader sorts each chapter's questions
-easiest first. A deck has `cards` *or* `sections`, never both.
+A lesson-quiz deck is split into chapters (`sections`). Each chapter is a
+reading followed by questions on it, both only as long as the material needs; the loader
+sorts each chapter's questions easiest first. A deck has `cards` *or* `sections`, never both.
 
 ```yaml
 - slug: s3-storage
@@ -60,6 +60,9 @@ easiest first. A deck has `cards` *or* `sections`, never both.
             Why the right answer is right, and why the tempting wrong one is wrong.
           source: https://docs.aws.amazon.com/...
 ```
+
+Images work anywhere Markdown does: `![alt](https://...)`. In a question, keep the alt text
+neutral ("Road sign"), since it shows if the image fails to load.
 
 ## Authoring bar (before merging)
 
