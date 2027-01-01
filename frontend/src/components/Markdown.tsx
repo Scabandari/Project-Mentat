@@ -10,7 +10,7 @@ const components: Components = {
       src={src}
       alt={alt ?? ''}
       referrerPolicy="no-referrer"
-      className="my-1 inline-block h-28 w-auto max-w-full object-contain rounded-md bg-white p-2"
+      className="my-1 inline-block h-28 w-auto max-w-full rounded-md bg-white object-contain p-2"
     />
   ),
 }
