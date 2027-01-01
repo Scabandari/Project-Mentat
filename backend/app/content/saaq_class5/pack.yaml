@@ -1,5 +1,5 @@
 # Correct answers are listed first (`correct: 0`); the app shuffles choices.
-# Sign images are hotlinked from quebec.ca. Question images use neutral alt text ("Road sign")
+# Sign images are hotlinked from quebec.ca and Wikimedia Commons (Quebec sign codes). Question images use neutral alt text ("Road sign")
 # so a broken image never gives the answer away.
 slug: saaq-class5
 name: Quebec Driving Knowledge Test
@@ -126,6 +126,117 @@ decks:
       back_md: |
         At a marked crosswalk without a light or arrêt sign, drivers and cyclists must stop for a pedestrian entering it.
       source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-signs-and-signals/traffic-signs/regulatory-signs
+  - slug: turns-passing-parking
+    title: Turning, passing and parking signs
+    lesson_md: |
+      Two shapes carry most of these signs:
+
+      - **Green circle**: you **must** do this.
+      - **Red circle with a slash**: you **must not** do this.
+
+      | Sign | Meaning |
+      |---|---|
+      | ![One-way sign](https://commons.wikimedia.org/wiki/Special:FilePath/CA-QC_road_sign_P-080-1-D.svg?width=250) | **One-way street** in the direction of the arrow |
+      | ![Two-way traffic sign](https://commons.wikimedia.org/wiki/Special:FilePath/CA-QC_road_sign_P-080-3.svg?width=250) | **Two-way traffic**: expect oncoming vehicles |
+      | ![Green circle, right arrow](https://commons.wikimedia.org/wiki/Special:FilePath/CA-QC_road_sign_P-110-2-D.svg?width=250) | You **must turn right** |
+      | ![Red circle, U-turn arrow](https://commons.wikimedia.org/wiki/Special:FilePath/CA-QC_road_sign_P-110-5.svg?width=250) | **No U-turn** |
+      | ![Red circle, left arrow](https://commons.wikimedia.org/wiki/Special:FilePath/CA-QC_road_sign_P-110-6.svg?width=250) | **No left turn** |
+      | ![Red circle, straight arrow](https://commons.wikimedia.org/wiki/Special:FilePath/CA-QC_road_sign_P-110-8.svg?width=250) | **Do not go straight** |
+      | ![Red circle, right arrow over a light](https://commons.wikimedia.org/wiki/Special:FilePath/CA-QC_road_sign_P-115-1.svg?width=250) | **No right turn on red** |
+      | ![Red circle, two cars](https://commons.wikimedia.org/wiki/Special:FilePath/CA-QC_road_sign_P-140-1.svg?width=250) | **No passing** |
+      | ![Red circle, letter P](https://commons.wikimedia.org/wiki/Special:FilePath/CA-QC_road_sign_P-150-1.svg?width=250) | **No parking** |
+      | ![Red circle, black octagon](https://commons.wikimedia.org/wiki/Special:FilePath/CA-QC_road_sign_P-160-3.svg?width=250) | **No stopping**, which is stricter than no parking |
+    cards:
+    - slug: sign-one-way
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        ![Road sign](https://commons.wikimedia.org/wiki/Special:FilePath/CA-QC_road_sign_P-080-1-D.svg?width=250)
+
+        What does this sign tell you?
+      choices:
+      - 'Traffic moves only in this direction'
+      - 'You must turn right at the next corner'
+      - 'A detour starts in this direction'
+      - 'The right lane is about to end'
+      correct: 0
+      back_md: |
+        A white arrow on a black bar marks a one-way street. An order to turn right is a green circle.
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-signs-and-signals/traffic-signs/regulatory-signs
+    - slug: sign-must-turn-right
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        ![Road sign](https://commons.wikimedia.org/wiki/Special:FilePath/CA-QC_road_sign_P-110-2-D.svg?width=250)
+
+        What does this sign mean?
+      choices:
+      - 'You must turn right'
+      - 'You may turn right'
+      - 'No right turn here'
+      - 'The road curves right'
+      correct: 0
+      back_md: |
+        A green circle is an order, not permission. A curve ahead would be a yellow diamond.
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-signs-and-signals/traffic-signs/regulatory-signs
+    - slug: sign-no-passing
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        ![Road sign](https://commons.wikimedia.org/wiki/Special:FilePath/CA-QC_road_sign_P-140-1.svg?width=250)
+
+        What does this sign prohibit?
+      choices:
+      - 'Passing another vehicle'
+      - 'Driving side by side in two lanes'
+      - 'Parking next to another car'
+      - 'Following another car too closely'
+      correct: 0
+      back_md: |
+        Two cars side by side under a red slash means no passing.
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-signs-and-signals/traffic-signs/regulatory-signs
+    - slug: sign-no-right-on-red
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 25000
+      front_md: |
+        ![Road sign](https://commons.wikimedia.org/wiki/Special:FilePath/CA-QC_road_sign_P-115-1.svg?width=250)
+
+        You see this sign at a red light in Laval. What do you do?
+      choices:
+      - 'Wait for the green before turning'
+      - 'Stop, then turn right if it is clear'
+      - 'Turn right only if no car is behind'
+      - 'Turn left on the red light instead'
+      correct: 0
+      back_md: |
+        Right on red is normally allowed off the island of Montréal, but this sign bans it at this intersection.
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-signs-and-signals/traffic-signs/regulatory-signs
+    - slug: sign-no-stopping
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 30000
+      front_md: |
+        ![Road sign](https://commons.wikimedia.org/wiki/Special:FilePath/CA-QC_road_sign_P-160-3.svg?width=250)
+
+        You want to drop a friend off beside this sign without leaving the car. May you?
+      choices:
+      - 'No, stopping at all is banned here'
+      - 'Yes, as long as the engine is running'
+      - 'Yes, since only parking is banned here'
+      - 'No, unless you use your hazard lights'
+      correct: 0
+      back_md: |
+        The slashed octagon means no **stopping**. The sign with the letter P bans parking only.
+      source: https://quebec.ca/en/transports/traffic-road-safety/traffic-rules-tips-for-all-vehicles/rules-for-stopping-and-parking-a-vehicle
   - slug: warning-signs
     title: Warning signs
     lesson_md: |
@@ -232,6 +343,206 @@ decks:
       back_md: |
         The slanted lines always point toward the side to use to get around the obstacle. Follow them downward.
       source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-signs-and-signals/traffic-signs/warning-signs
+  - slug: more-warning-signs
+    title: More warning signs
+    lesson_md: |
+      Yellow diamonds show you what is coming, so most can be read from the picture.
+
+      | Sign | Meaning |
+      |---|---|
+      | ![Arrêt sign in a yellow diamond](https://commons.wikimedia.org/wiki/Special:FilePath/Qu%C3%A9bec_D-010-1.svg?width=250) | **Arrêt sign ahead** |
+      | ![Yield sign in a yellow diamond](https://commons.wikimedia.org/wiki/Special:FilePath/Qu%C3%A9bec_D-020.svg?width=250) | **Yield sign ahead** |
+      | ![Traffic light in a yellow diamond](https://commons.wikimedia.org/wiki/Special:FilePath/Qu%C3%A9bec_D-050-1.svg?width=250) | **Traffic lights ahead** |
+      | ![T shape](https://commons.wikimedia.org/wiki/Special:FilePath/CA-QC_road_sign_D-170-2.svg?width=250) | **T-intersection**: the road ends, so you must turn |
+      | ![Three arrows in a circle](https://commons.wikimedia.org/wiki/Special:FilePath/Qu%C3%A9bec_D-170-13.svg?width=250) | **Roundabout ahead** |
+      | ![Side road joining a main arrow](https://commons.wikimedia.org/wiki/Special:FilePath/Qu%C3%A9bec_D-140-1-D.svg?width=250) | **Merging traffic**: another lane joins yours |
+      | ![Track crossing a road](https://commons.wikimedia.org/wiki/Special:FilePath/Qu%C3%A9bec_D-180-1.svg?width=250) | **Railway crossing ahead** |
+      | ![Car with skid marks](https://commons.wikimedia.org/wiki/Special:FilePath/Qu%C3%A9bec_D-310-1.svg?width=250) | **Slippery road** |
+      | ![Car with skid marks and a thermometer](https://commons.wikimedia.org/wiki/Special:FilePath/Qu%C3%A9bec_D-320.svg?width=250) | **Icy road** when it is near freezing |
+      | ![One bump](https://commons.wikimedia.org/wiki/Special:FilePath/Qu%C3%A9bec_D-361.svg?width=250) | **Speed bump** |
+      | ![Moose](https://commons.wikimedia.org/wiki/Special:FilePath/CA-QC_road_sign_D-270-14.svg?width=250) | **Moose** may cross |
+    cards:
+    - slug: sign-roundabout-ahead
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        ![Road sign](https://commons.wikimedia.org/wiki/Special:FilePath/Qu%C3%A9bec_D-170-13.svg?width=250)
+
+        What is ahead?
+      choices:
+      - 'A roundabout'
+      - 'A U-turn lane'
+      - 'A detour'
+      - 'A winding road'
+      correct: 0
+      back_md: |
+        Three arrows chasing each other in a circle mean a roundabout. Get ready to yield.
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-signs-and-signals/traffic-signs/warning-signs
+    - slug: sign-railway-ahead
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        ![Road sign](https://commons.wikimedia.org/wiki/Special:FilePath/Qu%C3%A9bec_D-180-1.svg?width=250)
+
+        What is ahead?
+      choices:
+      - 'A railway crossing'
+      - 'A four-way intersection'
+      - 'A narrow bridge'
+      - 'A pedestrian crossing'
+      correct: 0
+      back_md: |
+        The line with ties crossing the road is a railway track.
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-signs-and-signals/traffic-signs/warning-signs
+    - slug: sign-t-intersection
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 25000
+      front_md: |
+        ![Road sign](https://commons.wikimedia.org/wiki/Special:FilePath/CA-QC_road_sign_D-170-2.svg?width=250)
+
+        You see this sign. What should you prepare to do?
+      choices:
+      - 'Turn left or right'
+      - 'Go straight through'
+      - 'Merge with a lane'
+      - 'Stop for a train'
+      correct: 0
+      back_md: |
+        The road you are on ends at a T, so going straight is not possible.
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-signs-and-signals/traffic-signs/warning-signs
+    - slug: sign-merging
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 25000
+      front_md: |
+        ![Road sign](https://commons.wikimedia.org/wiki/Special:FilePath/Qu%C3%A9bec_D-140-1-D.svg?width=250)
+
+        You are on the main road and see this sign. What should you watch for?
+      choices:
+      - 'Vehicles joining from the right'
+      - 'Your own lane ending on the right'
+      - 'Oncoming traffic in your lane'
+      - 'A side street you must turn into'
+      correct: 0
+      back_md: |
+        A side road joins yours. Your lane continues, unlike with a lane-ends sign.
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-signs-and-signals/traffic-signs/warning-signs
+    - slug: sign-slippery
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 30000
+      front_md: |
+        ![Road sign](https://commons.wikimedia.org/wiki/Special:FilePath/Qu%C3%A9bec_D-310-1.svg?width=250)
+
+        It has just started to rain and you see this sign before a curve. What do you do?
+      choices:
+      - 'Slow down before the curve'
+      - 'Brake firmly in the curve'
+      - 'Speed up to keep your grip'
+      - 'Steer with quick movements'
+      correct: 0
+      back_md: |
+        The sign warns of a slippery surface. Shed speed while still going straight, because too much speed in a curve causes skids.
+      source: https://saaq.gouv.qc.ca/blob/saaq/documents/cours-conduite/module-8-speed.pdf
+  - slug: school-and-work-zones
+    title: School zones and road work
+    lesson_md: |
+      ### School zones: yellow-green
+
+      | Sign | Meaning |
+      |---|---|
+      | ![Yellow-green diamond with schoolchildren](https://cdn-contenu.quebec.ca/_processed_/6/3/csm_zone-scolaire1_55410d6f47.png) | School zone or school crossing **ahead** |
+      | ![Yellow-green pentagon with schoolchildren](https://cdn-contenu.quebec.ca/_processed_/c/1/csm_zone-scolaire2_7ca89ca0c0.png) | School zone **starts here** |
+      | ![Yellow-green pentagon with Fin tab](https://cdn-contenu.quebec.ca/_processed_/1/2/csm_zone-scolaire-fin_69412296db.png) | School zone **ends** |
+
+      The limit can't exceed 50 km/h in a school zone during the school year, and is usually 30. Read the hours, days and months on the speed sign: the limit applies only then.
+
+      ### Road work: orange
+
+      | Sign | Meaning |
+      |---|---|
+      | ![Orange maximum speed sign](https://cdn-contenu.quebec.ca/_processed_/5/c/csm_maximum-travaux_726395645a.png) | Work zone limit. **Speeding fines are doubled.** |
+      | ![Orange flag person sign](https://cdn-contenu.quebec.ca/_processed_/3/7/csm_zone-chantier_b7e3d00670.png) | **Flag person ahead**: follow their signals |
+      | ![Orange lane closed sign](https://cdn-contenu.quebec.ca/_processed_/2/5/csm_zone-chantier-voie-fermee_5fa442dd50.png) | **Left lane closed**: move to an open lane |
+      | ![Orange road closed sign](https://cdn-contenu.quebec.ca/_processed_/6/e/csm_zone-chantier--route-barree_4c9a1fb2af.png) | **Road closed**: follow the detour |
+      | ![Orange detour sign](https://cdn-contenu.quebec.ca/_processed_/1/8/csm_zone-chantier-detour_51ba1a2198.png) | **Detour** route |
+    cards:
+    - slug: sign-school-zone-start
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        ![Road sign](https://cdn-contenu.quebec.ca/_processed_/c/1/csm_zone-scolaire2_7ca89ca0c0.png)
+
+        What does this sign mark?
+      choices:
+      - 'The start of a school zone'
+      - 'The end of a school zone'
+      - 'A playground with no road'
+      - 'A bus stop for students'
+      correct: 0
+      back_md: |
+        The pentagon marks the start. The end has a tab reading *Fin*.
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-signs-and-signals/traffic-signs/school-zone
+    - slug: sign-flag-person
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        ![Road sign](https://cdn-contenu.quebec.ca/_processed_/3/7/csm_zone-chantier_b7e3d00670.png)
+
+        What does this sign tell you to expect?
+      choices:
+      - 'A flag person directing traffic'
+      - 'A police roadblock on the road'
+      - 'A pedestrian crossing the road'
+      - 'A cyclist sharing your lane'
+      correct: 0
+      back_md: |
+        Be ready to slow, stop or change direction, and follow the flag person.
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-signs-and-signals/roadwork-zone
+    - slug: work-zone-fines
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 25000
+      front_md: |
+        What is different about speeding in a road work zone?
+      choices:
+      - 'The fine is doubled'
+      - 'There is no fine at night'
+      - 'Only trucks are fined'
+      - 'It is a warning only'
+      correct: 0
+      back_md: |
+        Fines for speeding are doubled in work zones.
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-signs-and-signals/roadwork-zone
+    - slug: school-zone-hours
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 30000
+      front_md: |
+        A 30 km/h school zone sign reads 7 h to 17 h, Monday to Friday. It is Saturday. Does the 30 limit apply?
+      choices:
+      - 'No, it applies only at the times shown'
+      - 'Yes, school zones apply at all times'
+      - 'Yes, unless the school looks empty'
+      - 'No, school limits are only advice'
+      correct: 0
+      back_md: |
+        The hours, days and months on the sign say when the lower limit applies. Outside them, the normal limit does.
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-signs-and-signals/traffic-signs/school-zone
   - slug: lights-and-markings
     title: Traffic lights and pavement markings
     lesson_md: |
@@ -581,7 +892,7 @@ decks:
 - slug: safe-driving
   section: 2
   name: Safe driving
-  description: Sharing the road, winter and protecting passengers.
+  description: Sharing the road, winter, passengers, fatigue, night driving and skids.
   reviewed: '2027-01-01'
   sections:
   - slug: sharing-the-road
@@ -714,3 +1025,148 @@ decks:
       back_md: |
         You must clear the whole vehicle. Snow left on the roof or hood can blow onto your windshield or the car behind.
       source: https://saaq.gouv.qc.ca/en/tourists-newcomers/driving-in-quebec/particularities
+  - slug: fatigue-night-speed
+    title: Fatigue, night and speed
+    lesson_md: |
+      ### Fatigue
+
+      - **Signs:** yawning, drifting out of your lane, missing exits, late braking, not remembering the last few kilometres.
+      - **Riskiest times:** midnight to dawn, and early to mid-afternoon.
+      - After **17 hours awake**, you drive about as badly as with a **0.05** alcohol level. After **24 hours**, it's about **0.10**.
+      - **Only sleep fixes it.** Willpower and experience don't. Stop somewhere safe and nap for 20 to 30 minutes, or hand over to someone rested.
+      - On long trips, take a break at least every **2 hours**.
+
+      ### Night
+
+      Switch to **low beams within 150 m** of an oncoming vehicle **or one you're following**. Low beams light only about 45 to 75 m of road, so slow down.
+
+      ### Speed
+
+      - Average **reaction time is 1.3 seconds**. You keep moving at full speed until your foot reaches the brake.
+      - Going faster **narrows your field of vision** and lengthens your stopping distance.
+      - The risk of serious injury or death **doubles** between 50 and 70 km/h.
+    cards:
+    - slug: fatigue-fix
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        You catch yourself drifting out of your lane from tiredness. What actually helps?
+      choices:
+      - 'Stopping for a nap'
+      - 'Opening the window'
+      - 'Turning up the music'
+      - 'Concentrating harder'
+      correct: 0
+      back_md: |
+        Only sleep restores alertness. Stop somewhere safe and nap for 20 to 30 minutes.
+      source: https://saaq.gouv.qc.ca/blob/saaq/documents/cours-conduite/module-11-fatigue-distractions-en.pdf
+    - slug: low-beam-distance
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        At what distance from an oncoming vehicle must you switch to low beams?
+      choices:
+      - '150 m'
+      - '50 m'
+      - '75 m'
+      - '300 m'
+      correct: 0
+      back_md: |
+        150 metres. The same distance applies when you are following someone.
+      source: https://saaq.gouv.qc.ca/en/road-safety/modes-transportation/automobile/driving-night
+    - slug: fatigue-17-hours
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 25000
+      front_md: |
+        Being awake for 17 hours affects your driving about as much as what alcohol level?
+      choices:
+      - '0.05'
+      - '0.01'
+      - '0.02'
+      - '0.15'
+      correct: 0
+      back_md: |
+        About 0.05 after 17 to 19 hours, and about 0.10 after 24 hours.
+      source: https://saaq.gouv.qc.ca/blob/saaq/documents/cours-conduite/module-11-fatigue-distractions-en.pdf
+    - slug: high-beams-following
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 30000
+      front_md: |
+        On a dark country road, you catch up to a car going the same way. Your high beams are on. What do you do?
+      choices:
+      - 'Switch to low beams within 150 m'
+      - 'Keep them on, since it faces away'
+      - 'Switch to low beams only to pass it'
+      - 'Flash them so the driver speeds up'
+      correct: 0
+      back_md: |
+        High beams in the mirrors blind the driver ahead, so the 150 m rule covers vehicles you follow too.
+      source: https://saaq.gouv.qc.ca/en/road-safety/modes-transportation/automobile/driving-night
+  - slug: skids-and-braking
+    title: Skids and emergency braking
+    lesson_md: |
+      **Any skid:** ease off the pedal you're pressing, and **look and steer where you want to go**. Your hands follow your eyes, so don't stare at the ditch.
+
+      - **Front wheels slide** (the car won't turn): ease off the accelerator or brake and keep the wheels pointed into the curve.
+      - **Rear wheels slide** (the back swings out): steer toward the side the rear is sliding to. Be ready to correct gently the other way.
+
+      **Emergency stop with ABS:** press hard and **hold**. Don't pump. A pulsing pedal is normal. ABS lets you steer while braking, so steer around the obstacle.
+
+      **Without ABS:** press hard, but not enough to lock the wheels. If they lock, release and press again.
+    cards:
+    - slug: skid-look
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        Your car starts to skid. Where should you look?
+      choices:
+      - 'Where you want to go'
+      - 'At the nearest obstacle'
+      - 'At the front of the hood'
+      - 'In the rear-view mirror'
+      correct: 0
+      back_md: |
+        You tend to steer toward whatever you look at.
+      source: https://www.caaquebec.com/en/on-the-road/advice/tips-and-tricks/tip-and-trick/show/sujet/winter-driving-tips/
+    - slug: abs-braking
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        How do you make an emergency stop in a car with ABS?
+      choices:
+      - 'Press hard and hold'
+      - 'Pump the pedal fast'
+      - 'Press halfway and hold'
+      - 'Use the parking brake'
+      correct: 0
+      back_md: |
+        ABS pumps the brakes for you. Pumping the pedal yourself only gets in its way.
+      source: https://icbc.com/assets/en/78p0sfcDF4A7jbd0zXgpB3/drivers8.pdf
+    - slug: rear-skid
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 30000
+      front_md: |
+        On ice, the back of your car slides to the **right**. Which way do you steer?
+      choices:
+      - 'To the right'
+      - 'To the left'
+      - 'Keep it straight'
+      - 'Left, then brake'
+      correct: 0
+      back_md: |
+        Steer toward the side the rear is sliding to. That lines the car up with the road again.
+      source: https://www.caaquebec.com/en/on-the-road/advice/tips-and-tricks/tip-and-trick/show/sujet/winter-driving-tips/
