@@ -34,7 +34,7 @@ decks:
       flowchart TB
         accTitle: The Terraform workflow
         w["Edit .tf files"]
-        i["terraform init<br/>first time only"]
+        i["terraform init<br/>first time, or<br/>new providers"]
         p["terraform plan<br/>preview"]
         r{"Looks right?"}
         a["terraform apply<br/>make it real"]
@@ -52,7 +52,7 @@ decks:
 
       - **Downloads providers**: the plugins that talk to an API, such as `hashicorp/aws`. They land in the hidden `.terraform/` directory, which you don't commit.
       - **Configures the backend**: where state is stored (more in the next chapter).
-      - **Writes `.terraform.lock.hcl`**, the *dependency lock file*. It records the exact provider versions selected, so every teammate and every **CI** run (the automated checks on your code) uses the same ones. **Commit it** so provider upgrades show up in code review. It tracks **providers only**, not modules.
+      - **Writes `.terraform.lock.hcl`**, the *dependency lock file*. It records the exact provider versions selected, so every teammate and every **CI** run (the automated checks on your code) uses the same ones. **Commit it** so provider upgrades show up in code review. It tracks **providers only**, not **modules** (reusable bundles of Terraform code).
 
       `plan` and `apply` refuse to run until `init` has succeeded.
 
@@ -81,6 +81,8 @@ decks:
       ```
 
       The symbols tell you what will happen: `+` create, `~` change in place, `-` destroy, and **`-/+` destroy and recreate**. That last one is the one to look for.
+
+      **Replacing never copies what's inside.** If a bucket still has files in it, the apply fails, unless the bucket sets `force_destroy`. Then the files are deleted for good.
 
       Some arguments can't be changed on a live object. Change one and the plan says the resource **must be replaced**: for example, renaming an S3 bucket, because a bucket's name can never change after creation. Always read the plan before applying, and look for replacements of things that hold data.
 
@@ -157,7 +159,7 @@ decks:
       difficulty: 2
       target_ms: 40000
       front_md: |
-        `terraform validate` passes, but `plan` fails because an AMI ID doesn't exist. Why didn't `validate` catch it?
+        `terraform validate` passes, but `plan` fails because a data source looks up an AMI that doesn't exist. Why didn't `validate` catch it?
       choices:
       - It checks syntax and internal consistency without calling AWS
       - It checks IDs against the state file, which didn't list the AMI
@@ -245,7 +247,7 @@ decks:
       }
       ```
 
-      - **`encrypt = true`** enables server-side encryption of the state and lock files (set `kms_key_id` to use your own KMS key).
+      - **`encrypt = true`** enables server-side encryption of the state and lock files (set `kms_key_id` to use your own key from KMS, AWS's encryption key service).
       - **Access control** matters: whoever can read the state bucket can read your secrets.
       - **Versioning** on the state bucket lets you recover an older state file if one gets damaged.
 
@@ -257,7 +259,9 @@ decks:
 
       Someone changes a resource in the console: say, adds a tag to the bucket. On the next `plan`, the refresh step notices the difference and Terraform proposes changing the bucket back to match your code. Your configuration is the source of truth.
 
-      If the outside change was intentional, either put it in the configuration, or use **`plan -refresh-only`** / **`apply -refresh-only`** to accept what's really out there into state (common after incident response). Refresh-only mode updates state and outputs; it never changes infrastructure.
+      If the outside change should stay, **update your code to match**. Otherwise the next normal apply undoes it.
+
+      **`apply -refresh-only`** records what's really out there in state, without touching the infrastructure. That's useful after an incident, but it **doesn't change your code**, so you still have to. (`plan -refresh-only` previews it.)
 
       ### Rules of thumb
 
@@ -343,7 +347,7 @@ decks:
       - It fails until the tag is imported into state
       correct: 0
       back_md: |
-        `plan` refreshes by default, so it sees drift. Your code is the source of truth. If the change should stay, add it to the configuration or accept it with a refresh-only run.
+        `plan` refreshes by default, so it sees drift. Your code is the source of truth. If the change should stay, update the code to match. A refresh-only run alone isn't enough: it changes state, not your code.
       source: https://developer.hashicorp.com/terraform/cli/commands/plan
     - slug: refresh-only
       kind: static
@@ -416,7 +420,7 @@ decks:
       To use one resource's attribute in another, write `<TYPE>.<NAME>.<ATTRIBUTE>`:
 
       - `aws_s3_bucket.uploads.id`: for this resource, the bucket's **name**.
-      - `aws_s3_bucket.uploads.arn`: its ARN, `arn:aws:s3:::acme-uploads`.
+      - `aws_s3_bucket.uploads.arn`: its **ARN**, the full, unique name AWS gives every resource: `arn:aws:s3:::acme-uploads`.
 
       The prefixes matter: `var.` for variables, `local.` for locals, `data.` for data sources, and **no prefix** for managed resources.
 
@@ -563,13 +567,24 @@ decks:
   - slug: count-and-for-each
     title: 'Many copies: count and for_each'
     lesson_md: |
-      You often need several near-identical resources: a subnet per Availability Zone, a bucket per environment. Terraform has two settings that work on any resource (**meta-arguments**) for this. A resource can use **one or the other, never both**.
+      You often need several near-identical resources: a subnet per Availability Zone, a bucket per environment.
+
+      The examples use a few networking words, which the VPC deck explains properly:
+
+      | Word | In short |
+      |---|---|
+      | **VPC** | Your private network in AWS |
+      | **Subnet** | A slice of that network |
+      | **Availability Zone (AZ)** | One of several separate data center sites in a Region |
+      | **CIDR block** | A range of addresses. `10.0.1.0/24` is the 256 addresses starting with `10.0.1` |
+
+      To make copies, Terraform has two settings that work on any resource (**meta-arguments**). A resource can use **one or the other, never both**.
 
       ### `count`: a number of copies
 
       ```hcl
       resource "aws_subnet" "private" {
-        count             = 2
+        count             = length(var.azs)
         vpc_id            = aws_vpc.main.id
         availability_zone = var.azs[count.index]
         cidr_block        = cidrsubnet(aws_vpc.main.cidr_block, 8, count.index + 1)
@@ -1134,6 +1149,10 @@ decks:
 
       A `Deny` on either side still wins.
 
+      **Two exceptions:** the policy on an **encryption key** (in AWS KMS) and a **role's trust policy** must always allow the access themselves. An `Allow` on the caller's side alone isn't enough.
+
+      You'll also see the term **permissions boundary**: a cap on what one user or role can ever be allowed. It limits access and never grants any.
+
       Between **different** accounts, both sides have to allow it. There's a separate deck on that.
 
       ## Example: letting S3 start a Lambda
@@ -1355,7 +1374,7 @@ decks:
     lesson_md: |
       ## IP addresses
 
-      Every machine on a network has an **IP address**, like `10.0.1.10`: four numbers, each from 0 to 255. Data travels in **packets**, and each packet carries the address it came from (**source**) and the address it's going to (**destination**).
+      Every machine on a network has an **IP address**, like `10.0.1.10`: four numbers, each from 0 to 255. (That's **IPv4**, the common kind. A newer, longer kind is called IPv6.) Data travels in **packets**, and each packet carries the address it came from (**source**) and the address it's going to (**destination**).
 
       There are two kinds:
 
@@ -1468,11 +1487,13 @@ decks:
 
       | Destination | Target |
       |---|---|
+      | `10.0.0.0/8` | VPN gateway |
       | `10.0.0.0/16` | local |
-      | `10.0.5.0/24` | VPN gateway |
       | `0.0.0.0/0` | internet gateway |
 
-      Read a row as: "if the packet is going **to** this range, hand it **to** this target". *Local* means it's already on this network, so deliver it directly. A *gateway* is a door to somewhere else.
+      (`/8` fixes only the first part of the address, so `10.0.0.0/8` is everything that starts with `10`.)
+
+      Read a row as: "if the packet is going **to** this range, hand it **to** this target". *Local* means it's already on this network, so deliver it directly. A *gateway* is a door to somewhere else: here, the VPN gateway leads to your company's office network.
 
       ## The most specific match wins
 
@@ -1480,8 +1501,8 @@ decks:
 
       Using the table above:
 
-      - **To `10.0.5.9`:** matches all three rows. `/24` is the most specific, so it goes to the **VPN gateway**.
-      - **To `10.0.9.1`:** matches `/16` and `/0`. `/16` wins, so it's delivered **locally**.
+      - **To `10.0.5.9`:** matches all three rows. `/16` is the most specific, so it's delivered **locally**.
+      - **To `10.9.0.1`:** matches `/8` and `/0`. `/8` wins, so it goes to the **VPN gateway**.
       - **To `8.8.8.8`:** matches only `/0`, so it goes to the **internet gateway**.
 
       `0.0.0.0/0` matches everything but is the least specific rule possible, so it only applies when nothing else does. That's why it's called the **default route**.
@@ -1535,16 +1556,16 @@ decks:
         | Destination | Target |
         |---|---|
         | `0.0.0.0/0` | internet gateway |
+        | `10.0.0.0/8` | VPN gateway |
         | `10.0.0.0/16` | local |
-        | `10.0.5.0/24` | VPN gateway |
       choices:
-      - 'The VPN gateway'
-      - 'The internet gateway'
       - 'It''s delivered locally'
+      - 'The internet gateway'
+      - 'The VPN gateway'
       - 'All three, as copies'
       correct: 0
       back_md: |
-        All three rows match, and `/24` is the most specific. The position of a row in the table makes no difference.
+        All three rows match, and `/16` is the most specific. The position of a row in the table makes no difference.
       source: https://docs.aws.amazon.com/vpc/latest/userguide/route-tables-priority.html
     - slug: rt-default
       kind: static
@@ -1754,7 +1775,7 @@ decks:
       ## The request: you → server
 
       1. Your laptop creates a packet **to** `54.1.2.3`. Its own route table has no specific match, so the default route applies: hand it to your home router.
-      2. Your home router does the same lookup and hands it to your internet provider.
+      2. Your home router swaps your laptop's private address for your home's public one, `203.0.113.7`, and remembers that it did. Then it does its own lookup and hands the packet to your internet provider.
       3. The provider's routers each do their own lookup and pass it along until it reaches AWS.
       4. It arrives at your VPC's **internet gateway**: the VPC's door to the internet. The gateway swaps the destination `54.1.2.3` for the server's private address, `10.0.1.10`.
       5. `10.0.1.10` is inside the VPC, so the packet is delivered to the server.
@@ -1772,7 +1793,7 @@ decks:
       | `0.0.0.0/0` | internet gateway |
 
       8. `203.0.113.7` isn't in `10.0.0.0/16`, so only `0.0.0.0/0` matches. The router hands the packet to the internet gateway.
-      9. The gateway swaps the server's private address for `54.1.2.3`, and the reply crosses the internet to you.
+      9. The gateway swaps the server's private address for `54.1.2.3`, and the reply crosses the internet to your home router, which passes it to your laptop.
 
       **Without the `0.0.0.0/0` row, the reply is dropped at step 8.** The request arrived, but your browser still times out. Replies need a route too.
 
@@ -1957,7 +1978,7 @@ decks:
 
       - A NAT gateway is billed **per hour and per GB** it processes. The hourly charge applies even when nothing uses it.
       - A standard (**zonal**) NAT gateway lives in **one AZ**. If private subnets in two AZs share it and its AZ fails, both lose internet access. Traffic that crosses AZs to reach it also costs extra. For production, run one per AZ and point each private subnet to the one in its own AZ.
-      - A newer **regional** NAT gateway spreads across AZs by itself and doesn't need a public subnet.
+      - A newer **regional** NAT gateway spreads across AZs by itself and doesn't need a public subnet. Reaching a new AZ can take up to an hour.
     cards:
     - slug: private-subnet-def
       kind: static
@@ -2046,7 +2067,7 @@ decks:
 
       ## First: ports
 
-      An address gets a packet to a machine. A **port** number gets it to the right program on it: HTTPS websites listen on port **443**, SSH on **22**.
+      An address gets a packet to a machine. A **port** number gets it to the right program on it: HTTPS websites listen on port **443**, SSH on **22**. Firewall rules name the port together with a protocol: usually **TCP**, which keeps a connection open and checks that everything arrives. **UDP** is the lighter alternative, without those checks.
 
       The side that starts the connection uses a port too, picked at random from a high range for that one connection. That's called an **ephemeral** (temporary) port. So when your browser opens a website:
 
@@ -2457,9 +2478,10 @@ decks:
       | **Standard** | Frequently accessed data | Highest storage price |
       | **Standard-IA** / **One Zone-IA** | Infrequent access, still instant | **30-day minimum** storage charge, **128 KB minimum** billable size, **per-GB retrieval fee**. One Zone-IA keeps data in a single AZ |
       | **Intelligent-Tiering** | Unknown or changing access patterns | Small monitoring fee per object; moves objects between tiers automatically, **no retrieval fees**; objects under 128 KB aren't auto-tiered |
-      | **Glacier Flexible Retrieval**, **Glacier Deep Archive** | Archives | Archived: GetObject and CopyObject fail until you **restore** the object (Flexible Retrieval: minutes to hours; Deep Archive: hours) |
+      | **Glacier Instant Retrieval** | Archives you still need instantly | **90-day minimum**, higher retrieval fee |
+      | **Glacier Flexible Retrieval**, **Glacier Deep Archive** | Archives | Archived: GetObject and CopyObject fail until you **restore** the object (Flexible Retrieval: minutes to hours; Deep Archive: hours). Minimum charge: 90 and 180 days |
 
-      **Example:** you move a million 20 KB thumbnails to Standard-IA, because its price per GB is lower. They take up 20 GB, but each one is billed as 128 KB, so you pay for **128 GB**. The "cheaper" class costs more.
+      **Example:** you upload a million 20 KB thumbnails straight into Standard-IA, because its price per GB is lower. They take up 20 GB, but each one is billed as 128 KB, so you pay for **128 GB**. The "cheaper" class costs more. (Lifecycle rules protect you from this: by default they skip objects under 128 KB.)
 
       Two consequences for an uploads pipeline:
 
@@ -2538,7 +2560,7 @@ decks:
       difficulty: 2
       target_ms: 40000
       front_md: |
-        Thumbnails averaging 20 KB, often deleted within a week, are moved to Standard-IA to save money. The bill goes up. Why?
+        Thumbnails averaging 20 KB, often deleted within a week, are uploaded to Standard-IA to save money. The bill goes up. Why?
       choices:
       - IA bills at least 128 KB and 30 days for each object
       - IA costs more per GB stored than Standard does
@@ -2585,14 +2607,14 @@ decks:
     lesson_md: |
       S3 is private by default. Most S3 data leaks come from someone switching off a guardrail. This chapter covers the four layers that keep a bucket private.
 
-      **Example of how they work together:** someone is in a hurry and adds a policy that lets anyone read the bucket. Block Public Access (layer 2) overrides it, and the files stay private. One mistake isn't enough: a second guardrail has to be switched off as well.
+      **Example of how they work together:** someone is in a hurry and adds a policy that lets anyone read the bucket. Block Public Access (layer 2) makes S3 refuse the policy, and the files stay private. One mistake isn't enough: a second guardrail has to be switched off as well.
 
       ### 1. Encryption at rest is automatic
 
       Since January 5, 2023, S3 encrypts **every new object** with **SSE-S3** (keys managed by S3) at no extra cost and with no configuration. You can choose instead:
 
       - **SSE-KMS**: encrypt with a key in **AWS KMS**, the service that stores and controls encryption keys. You control the key policy, can audit key use, and can revoke access by disabling the key. Every encrypt and decrypt is a KMS request, which costs money at high volume. **S3 Bucket Keys** fix that: S3 derives data keys from one bucket-level key and calls KMS far less often.
-      - **SSE-C**: you provide the key with every request. Rare.
+      - **SSE-C**: you provide the key with every request. Rare, and switched off by default on new buckets.
 
       Pick SSE-KMS when you need control over who can decrypt, separate from who can read the bucket.
 
@@ -2794,7 +2816,7 @@ decks:
       | Action | Use it to |
       |---|---|
       | **Transition** | Move objects to a cheaper class after N days (e.g. Standard-IA after 30, Glacier after 180) |
-      | **Expiration** | Delete current objects after N days |
+      | **Expiration** | Delete current objects after N days (in a versioned bucket, this only adds a delete marker) |
       | **NoncurrentVersionExpiration** | Delete old versions N days after they become noncurrent: the cost control for versioned buckets |
       | **AbortIncompleteMultipartUpload** | Clean up abandoned uploads N days after they start |
 
@@ -2937,9 +2959,9 @@ decks:
       Notifications can go to:
 
       - **Lambda** functions
-      - **SNS** topics
-      - **SQS standard** queues (**not FIFO** queues)
-      - **EventBridge**, which receives all events once enabled and can route them with rules, including to targets S3 can't reach directly
+      - **SNS** topics (send one message to many subscribers)
+      - **SQS standard** queues (hold messages until someone handles them; **not FIFO** queues, the kind that keeps strict order)
+      - **EventBridge** (an event router), which receives all events once enabled and can route them with rules, including to targets S3 can't reach directly
 
       The destination must allow S3 to deliver to it: a Lambda **resource-based policy** allowing `s3.amazonaws.com`, or the queue's or topic's access policy. S3 checks this when you save the notification configuration, and rejects the configuration if it can't deliver.
 
@@ -2982,7 +3004,7 @@ decks:
               "object": {
                 "key": "incoming/red+flower.jpg",
                 "size": 48200,
-                "eTag": "d41d8c...",
+                "eTag": "5f2b71...",
                 "sequencer": "0055AED6DCD90281E5"
               }
             }
@@ -2991,9 +3013,11 @@ decks:
       }
       ```
 
+      The Lambda, queue or topic has to be in the same Region as the bucket.
+
       Each notification carries **metadata, not the object**: the bucket name and ARN, the object **key**, **size**, **eTag**, **versionId** (in versioned buckets) and a **sequencer**. Two details matter in code:
 
-      - The **key is URL-encoded**: `red flower.jpg` arrives as `red+flower.jpg`. Decode it before calling GetObject or HeadObject, or you'll get `NoSuchKey` for any key with spaces or special characters.
+      - The **key is URL-encoded**: `red flower.jpg` arrives as `red+flower.jpg`. Decode it before calling GetObject or HeadObject, or S3 won't find any file with spaces or special characters in its name. You'll see a "not found" error, or **403 access denied** if your role isn't allowed to list the bucket (`s3:ListBucket`), which looks like a permissions bug.
       - Need content type or custom metadata? Call **HeadObject**; it returns metadata without downloading the body.
 
       ### Delivery guarantees
@@ -3016,7 +3040,7 @@ decks:
       - The object's bucket, key, size and eTag
       - The object's bytes, encoded as base64
       - The bucket's name and a count of new objects
-      - The object's key and a presigned URL to read it
+      - The object's key and a temporary download link
       correct: 0
       back_md: |
         Notifications carry metadata about the object, never its bytes. Fetch the bytes with GetObject, or more metadata with HeadObject.
@@ -3091,7 +3115,7 @@ decks:
       difficulty: 3
       target_ms: 60000
       front_md: |
-        The processor works for `report.pdf` but HeadObject returns `NoSuchKey` for `Q3 report.pdf`, which definitely exists. What's wrong?
+        The processor works for `report.pdf` but GetObject returns `NoSuchKey` for `Q3 report.pdf`, which definitely exists. What's wrong?
       choices:
       - The key in the event is URL-encoded and has to be decoded
       - The key in the event is cut off at the first space
@@ -3138,6 +3162,8 @@ decks:
       ## What a function looks like
 
       ```python
+      from urllib.parse import unquote_plus
+
       import boto3                      # AWS library for Python
 
       s3 = boto3.client("s3")           # runs once, when a copy starts
@@ -3145,12 +3171,13 @@ decks:
       def handler(event, context):      # runs for every event
           for record in event["Records"]:
               bucket = record["s3"]["bucket"]["name"]
-              key = record["s3"]["object"]["key"]
+              key = unquote_plus(record["s3"]["object"]["key"])
               print(f"New file: {bucket}/{key}")
       ```
 
       - The **handler** is the function that Lambda calls.
       - The **event** says what happened. Here, S3 reports which file arrived.
+      - **`unquote_plus`** undoes the encoding S3 uses for file names: `red+flower.jpg` becomes `red flower.jpg`.
       - Code **outside** the handler runs once, when a new copy of your function starts.
 
       ## From event to result
@@ -3295,10 +3322,12 @@ decks:
         function_name = aws_lambda_function.processor.function_name
         principal     = "s3.amazonaws.com"
         source_arn    = aws_s3_bucket.uploads.arn
+
+        source_account = data.aws_caller_identity.current.account_id
       }
       ```
 
-      Read it as: "S3 may invoke this function, but only for events from this bucket".
+      Read it as: "S3 may invoke this function, but only for events from this bucket, and only while my account owns it". The last part matters because bucket names can be reused: if you deleted the bucket, someone else could create one with the same name. (`data "aws_caller_identity" "current" {}` looks up your account ID.)
 
       ## Which one is broken? Look at the logs
 
@@ -3528,7 +3557,7 @@ decks:
 
       ## The limit is shared
 
-      By default, an account can run **1,000 copies at once in a Region**, and **all its functions share that number**. You can ask AWS to raise it.
+      By default, an account can run **1,000 copies at once in a Region**, and **all its functions share that number**. You can ask AWS to raise it. New accounts may start lower, and AWS raises the limit as you use it.
 
       One busy function can use up the whole limit, and then your other functions can't start. To prevent that, give a function **reserved concurrency**. It does two things at once:
 
@@ -3825,7 +3854,7 @@ decks:
 
       ## The fix: a second index
 
-      A **global secondary index (GSI)** is a copy of the table's data, organized by a different key. DynamoDB keeps it up to date for you.
+      A **global secondary index (GSI)** is a copy of the table's data, organized by a different key. DynamoDB keeps it up to date for you. You choose which attributes it holds, and items without the index's key attributes are left out.
 
       Create an index called `by-owner`, with partition key `owner_id` and sort key `uploaded_at`:
 
@@ -3998,16 +4027,18 @@ decks:
 
       Each partition can only handle so many reads and writes per second. DynamoDB scales by spreading work **across** partitions, and your partition key decides how well that works.
 
-      **Example:** a table uses the upload **date** as its partition key. On a busy day, every write has the same key value, so they all hit the same partition:
+      **Example:** a table uses the upload **date** as its partition key, and the file ID as its sort key. During a big import, 5,000 small records are written every second. They all have today's date, so they all hit the same partition, which can handle about 1,000 small writes a second:
 
-      | Partition key | Today's 10,000 writes go to |
+      | Partition key | 5,000 writes a second go to |
       |---|---|
       | `2026-12-09` (the date) | **One** key value: a **hot partition** |
-      | `f-101`, `f-102`, ... (the file ID) | 10,000 key values, spread out |
+      | `f-101`, `f-102`, ... (the file ID) | Thousands of key values, spread out |
 
-      With the date, writes get throttled (refused for now) even though the table as a whole is almost idle. Raising the table's capacity doesn't fix it, because the work still isn't spread.
+      With the date, most writes get throttled (refused for now), even though the table as a whole has plenty of capacity. Raising that capacity doesn't fix it, because the work still isn't spread.
 
-      So choose a partition key with **many different values that are used about equally**, such as an ID. If you also need to look things up by date, add an index for that.
+      So choose a partition key with **many different values that are used about equally**, such as an ID.
+
+      Be careful with an index keyed by date: it has the same hot spot, and an index that can't keep up slows down writes to the table too. At high volume, split the date into several values, such as `2026-12-09#1` to `2026-12-09#10`.
     cards:
     - slug: on-demand
       kind: static
@@ -4071,7 +4102,7 @@ decks:
       - A string key uses more capacity than a number
       correct: 0
       back_md: |
-        Throughput is spread by partition key. A low-cardinality key funnels traffic to a single partition. Use a high-cardinality key such as `file_id`, and use a GSI for date queries if needed.
+        Throughput is spread by partition key. A low-cardinality key funnels traffic to a single partition. Use a high-cardinality key such as `file_id`. An index keyed by date alone would have the same hot spot.
       source: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-design.html
   - slug: files-in-s3
     title: 'Files in S3, facts in DynamoDB'
@@ -4226,7 +4257,7 @@ decks:
 
       Look at `eventName`. A small file would say `ObjectCreated:Put`. If you subscribe only to `Put`, **every large upload is missed**. Subscribe to `s3:ObjectCreated:*`, which covers them all.
 
-      **3. Look up the rest.** The event has the size and the **ETag** (a fingerprint of the content), but not the content type. The function calls **`HeadObject`**, which returns a file's details **without downloading it**. That's one small request, whether the file is 3 KB or 30 GB.
+      **3. Look up the rest.** First, the function decodes the key, because S3 sends spaces and special characters encoded. The event has the size and the **ETag** (an ID that changes when the content changes), but not the content type. The function calls **`HeadObject`**, which returns a file's details **without downloading it**. That's one small request, whether the file is 3 KB or 30 GB.
 
       **4. Save the record.** The function writes one item to the `files` table:
 
@@ -4249,6 +4280,10 @@ decks:
       ## Deleting
 
       Deleting a file from S3 doesn't touch the table. Removal is a separate event, `s3:ObjectRemoved:*`. Send it to the function too, which builds the same key and deletes the item.
+
+      If a lifecycle rule deletes files, subscribe to `s3:LifecycleExpiration:*` as well, because those deletions don't send `ObjectRemoved` events.
+
+      DynamoDB can't do this by itself. It has a **TTL** setting, which removes items at a time you set, and **Streams**, a feed of changes to the table. Neither one knows what happens in S3.
     cards:
     - slug: cap-multipart
       kind: static
@@ -4357,6 +4392,8 @@ decks:
         function_name = aws_lambda_function.processor.function_name
         principal     = "s3.amazonaws.com"
         source_arn    = aws_s3_bucket.uploads.arn
+
+        source_account = data.aws_caller_identity.current.account_id
       }
 
       resource "aws_s3_bucket_notification" "uploads" {
@@ -4393,6 +4430,22 @@ decks:
       ```
 
       Solid arrows are references, which Terraform sees. The dashed one is the order you have to state yourself. If you forget it, the first apply sometimes fails and a second one works.
+
+      ## Keeping failed events
+
+      The last piece is the **failure queue**, an SQS queue. This tells Lambda where to send events that failed every attempt:
+
+      ```hcl
+      resource "aws_lambda_function_event_invoke_config" "processor" {
+        function_name = aws_lambda_function.processor.function_name
+
+        destination_config {
+          on_failure {
+            destination = aws_sqs_queue.failures.arn
+          }
+        }
+      }
+      ```
 
       ## Does it need a VPC?
 
@@ -4491,7 +4544,7 @@ decks:
       - An internet gateway route on the private route tables, and outbound 443 to anywhere
       correct: 0
       back_md: |
-        Both services have free gateway endpoints, which only serve the route tables you associate. The function starts the connections, so its security group needs outbound rules; replies are automatic. Its role also needs network-interface permissions to join the VPC. CloudWatch Logs has no gateway endpoint, so it needs an interface endpoint (or NAT) too.
+        Both services have free gateway endpoints, which only serve the route tables you associate. The function starts the connections, so its security group needs outbound rules; replies are automatic. Its role also needs network-interface permissions to join the VPC. The function's printed logs don't need an endpoint: for a standard function, the Lambda service delivers them outside your VPC.
       source: https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-endpoints.html
   - slug: when-it-breaks
     title: 'When things go wrong'
@@ -4527,7 +4580,7 @@ decks:
 
       A job uploads 20,000 files in a few minutes. That's more than the function can handle at once, so Lambda **throttles** it. The events wait in Lambda's queue and are retried for up to 6 hours by default.
 
-      So records appear **late, not never**. To keep a burst from starving your other functions, set reserved concurrency.
+      So records appear **late, not never**. To keep a burst from starving your other functions, set reserved concurrency on the processor, which caps it.
 
       ## Uploads that never finish
 
@@ -4793,10 +4846,10 @@ decks:
 
       The single most important rule: **an SCP never grants anything.** For an action to succeed in a member account, it must be allowed by:
 
-      1. **Every SCP** on the path from the root down to the account, **and**
+      1. **At least one SCP at every level** on the path (the root, each OU, and the account itself), with no SCP on the path denying it, **and**
       2. The principal's own **IAM policies** (and any resource policy, as usual).
 
-      Think of each SCP as a filter that the request has to get through, one per level:
+      Think of each **level** as a filter. The SCPs attached at a level work together: at least one has to allow the action, and none may deny it.
 
       ```mermaid
       flowchart TB
@@ -4928,9 +4981,9 @@ decks:
       difficulty: 2
       target_ms: 40000
       front_md: |
-        A role in a member account has `AdministratorAccess`, but `cloudtrail:StopLogging` on a trail this account created itself is denied. No permissions boundary or session policy applies. Where do you look?
+        A role in a member account has `AdministratorAccess`, but `cloudtrail:StopLogging` on a trail this account created itself is denied. No other limit on the role applies. Where do you look?
       choices:
-      - The SCPs on the account and on every OU above it
+      - The SCPs on the account, its OUs and the root
       - The SCPs on the management account
       - The role's trust policy and its session length
       - The trail's log bucket and that bucket's policy
@@ -5381,7 +5434,7 @@ decks:
 
       ### Shared data with `aws:PrincipalOrgID`
 
-      For buckets every account should use (shared artifacts, reference data), trust the organization instead of listing accounts. New accounts get access automatically, and accounts that leave lose it.
+      For buckets every account should use (shared artifacts, reference data), trust the organization instead of listing accounts. New accounts are trusted automatically, and accounts that leave lose access. Each caller's own IAM policy must still allow the action.
 
       ### Delegated administrators
 
