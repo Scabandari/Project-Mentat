@@ -1,7 +1,19 @@
-import ReactMarkdown from 'react-markdown'
+import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
 import { cn } from '@/lib/utils'
+
+// Content images (road signs) are drawn for light backgrounds, so give them one.
+const components: Components = {
+  img: ({ src, alt }) => (
+    <img
+      src={src}
+      alt={alt ?? ''}
+      referrerPolicy="no-referrer"
+      className="my-1 inline-block h-28 w-auto max-w-full object-contain rounded-md bg-white p-2"
+    />
+  ),
+}
 
 export function Markdown({ children, className }: { children: string; className?: string }) {
   return (
@@ -11,7 +23,9 @@ export function Markdown({ children, className }: { children: string; className?
         className,
       )}
     >
-      <ReactMarkdown remarkPlugins={[remarkGfm]}>{children}</ReactMarkdown>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+        {children}
+      </ReactMarkdown>
     </div>
   )
 }

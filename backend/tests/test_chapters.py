@@ -128,11 +128,10 @@ def test_deck_needs_cards_or_sections_not_both() -> None:
         DeckDef.model_validate({**base, "cards": [_q("x", 1)], "sections": [_section("s")]})
 
 
-@pytest.mark.parametrize("n", [4, 8])
-def test_chapter_size_is_five_to_seven(n: int) -> None:
-    with pytest.raises(ValidationError, match="5-7 cards"):
+def test_chapter_needs_a_card() -> None:
+    with pytest.raises(ValidationError, match="at least one card"):
         DeckDef.model_validate(
-            {"slug": "d", "section": 0, "name": "D", "sections": [_section("s", n=n)]}
+            {"slug": "d", "section": 0, "name": "D", "sections": [_section("s", n=0)]}
         )
 
 

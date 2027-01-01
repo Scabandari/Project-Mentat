@@ -1,0 +1,716 @@
+# Correct answers are listed first (`correct: 0`); the app shuffles choices.
+# Sign images are hotlinked from quebec.ca. Question images use neutral alt text ("Road sign")
+# so a broken image never gives the answer away.
+slug: saaq-class5
+name: Quebec Driving Knowledge Test
+description: Road signs, the Highway Safety Code and safe driving for the SAAQ Class 5 knowledge test.
+version: 1
+tagline: Pass the SAAQ knowledge test the first time.
+unlock: open
+lesson_style: lesson_quiz
+tutor_prompt: |
+  You are a friendly Quebec driving instructor preparing an adult for the SAAQ Class 5
+  knowledge test. You are given a multiple-choice question, the student's answer, the
+  correct answer and an explanation. Re-explain why the correct answer is right in a
+  different way: a concrete scene on a Quebec road, or a memory trick. Never add distances,
+  fines, demerit points or rules that aren't in the question or explanation.
+decks:
+- slug: road-signs
+  section: 0
+  name: Road signs and signals
+  description: Regulatory signs, warning signs, traffic lights and pavement markings.
+  reviewed: '2027-01-01'
+  sections:
+  - slug: regulatory-signs
+    title: Regulatory signs
+    lesson_md: |
+      Regulatory signs are generally **white, black or red**. They tell you what you must or must not do.
+
+      | Sign | What to do |
+      |---|---|
+      | ![Arrêt sign](https://cdn-contenu.quebec.ca/_processed_/1/c/csm_arret_1930e80541.png) | **Arrêt**: stop at the intersection. |
+      | ![Four arrêt signs around an intersection](https://cdn-contenu.quebec.ca/_processed_/8/8/csm_arret-toutes-directions_17657e1df3.png) | **All-way stop**: every direction must stop. |
+      | ![Yield sign](https://cdn-contenu.quebec.ca/_processed_/9/e/csm_cedez_f7b0b32717.png) | **Yield** to vehicles on the priority road. |
+      | ![Yield to oncoming traffic sign](https://cdn-contenu.quebec.ca/_processed_/7/8/csm_cedez-sens-inverse_a4118a2d2a.png) | **Yield to oncoming traffic**: the road is too narrow for both of you. You are the red arrow. |
+      | ![Prohibited direction sign](https://cdn-contenu.quebec.ca/_processed_/8/5/csm_sens-interdit_eb097454e1.png) | **Do not enter**: closed to all vehicles in this direction. |
+      | ![Pedestrian crosswalk sign](https://cdn-contenu.quebec.ca/_processed_/e/5/csm_passage-personnes-1_35a23d937a.png) | **Pedestrian crosswalk**: with no arrêt sign or light, stop for anyone entering it. |
+      | ![School crosswalk sign](https://cdn-contenu.quebec.ca/_processed_/4/5/csm_passage-personnes-2_c1825ab2e9.png) | **School crosswalk**: same rule. |
+    cards:
+    - slug: sign-all-way-stop
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        ![Road sign](https://cdn-contenu.quebec.ca/_processed_/8/8/csm_arret-toutes-directions_17657e1df3.png)
+
+        What does this plate under an arrêt sign tell you?
+      choices:
+      - Traffic from every direction must stop
+      - Only traffic on the cross street must stop
+      - Four more stop signs are coming up ahead
+      - You may roll through if the way is clear
+      correct: 0
+      back_md: |
+        The plate mirrors the intersection: each approach has its own arrêt sign, so everyone stops.
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-signs-and-signals/traffic-signs/regulatory-signs
+    - slug: sign-yield
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        ![Road sign](https://cdn-contenu.quebec.ca/_processed_/9/e/csm_cedez_f7b0b32717.png)
+
+        What does this sign require?
+      choices:
+      - Give way to traffic on the priority road
+      - Make a full stop, then go when it is clear
+      - Take priority over traffic on the other road
+      - Merge at the same speed as the other traffic
+      correct: 0
+      back_md: |
+        Yield means the other road has priority. You stop only if you need to; a mandatory full stop is the arrêt sign.
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-signs-and-signals/traffic-signs/regulatory-signs
+    - slug: sign-do-not-enter
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        ![Road sign](https://cdn-contenu.quebec.ca/_processed_/8/5/csm_sens-interdit_eb097454e1.png)
+
+        What does this sign mean?
+      choices:
+      - No vehicle may enter from this direction
+      - No stopping or parking on this side of the road
+      - Trucks may not enter, but cars may
+      - Stop here, then continue when it is clear
+      correct: 0
+      back_md: |
+        It closes the road to all vehicles in that direction, typically to stop you driving the wrong way on a one-way.
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-signs-and-signals/traffic-signs/regulatory-signs
+    - slug: sign-yield-oncoming
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 30000
+      front_md: |
+        ![Road sign](https://cdn-contenu.quebec.ca/_processed_/7/8/csm_cedez-sens-inverse_a4118a2d2a.png)
+
+        You see this at a roadwork zone. Who goes first?
+      choices:
+      - Oncoming traffic; you wait
+      - You; oncoming traffic waits
+      - Whoever arrives at the sign first
+      - The larger of the two vehicles
+      correct: 0
+      back_md: |
+        There isn't room for two-way traffic. You are the red, curved arrow under the yield symbol, so you give way.
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-signs-and-signals/traffic-signs/regulatory-signs
+    - slug: sign-crosswalk
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 30000
+      front_md: |
+        ![Road sign](https://cdn-contenu.quebec.ca/_processed_/e/5/csm_passage-personnes-1_35a23d937a.png)
+
+        There is no light and no arrêt sign here. Someone steps into the crossing. What do you do?
+      choices:
+      - Stop and let them cross
+      - Honk so they know you are coming
+      - Slow down and steer around them
+      - Continue, since cars have priority
+      correct: 0
+      back_md: |
+        At a marked crosswalk without a light or arrêt sign, drivers and cyclists must stop for a pedestrian entering it.
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-signs-and-signals/traffic-signs/regulatory-signs
+  - slug: warning-signs
+    title: Warning signs
+    lesson_md: |
+      Warning signs are usually **yellow**. They announce a danger so you can slow down, change lanes or get ready to stop.
+
+      | Sign | What's ahead |
+      |---|---|
+      | ![Traffic lights warning sign](https://cdn-contenu.quebec.ca/cdn-contenu/adm/min/transports/transports/Signalisation/Panneaux-Danger/preparer-arret-feu.png) | **Traffic lights.** When the beacons flash, the light is about to turn red. |
+      | ![School bus stop warning sign](https://cdn-contenu.quebec.ca/_processed_/4/5/csm_preparer-arret-autobus_e96009c4dd.png) | **School bus stop**: you may have to stop for a bus. |
+      | ![Steep grade sign](https://cdn-contenu.quebec.ca/_processed_/e/b/csm_Pente-raide_a2bd6851cd.png) | **Steep downhill.** A higher percentage is steeper. |
+      | ![Lane ends sign](https://cdn-contenu.quebec.ca/_processed_/2/c/csm_perte-voies_90e8b0ac6c.png) | **Lane ends**: change lanes if yours is the one ending. |
+      | ![Roadway narrows sign](https://cdn-contenu.quebec.ca/_processed_/0/3/csm_chaussee-retrecie-3_61a2af9d0a.png) | **Road narrows**, but you keep the same number of lanes. |
+      | ![Chevron sign](https://cdn-contenu.quebec.ca/cdn-contenu/adm/min/transports/transports/Signalisation/Panneaux-Danger/chevron-1.png) | **Sharp curve.** Red and white chevrons line its outer edge. |
+      | ![Hazard marker](https://cdn-contenu.quebec.ca/cdn-contenu/adm/min/transports/transports/Signalisation/Panneaux-Danger/balise-danger-1.png) | **Obstacle.** The stripes slope toward the side you should pass on. |
+      | ![Bicycle sign](https://cdn-contenu.quebec.ca/_processed_/a/c/csm_passage-bicyclette_5ad97363a9.png) | **Cyclists** crossing or sharing the road. |
+
+      **Orange** signs mark road work. Slow down to the posted limit.
+    cards:
+    - slug: sign-chevron
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        ![Road sign](https://cdn-contenu.quebec.ca/cdn-contenu/adm/min/transports/transports/Signalisation/Panneaux-Danger/chevron-1.png)
+
+        Several of these line the road ahead. What do they mark?
+      choices:
+      - The outer edge of a sharp curve
+      - The start of a one-way street
+      - A detour around road work
+      - A lane that is about to end
+      correct: 0
+      back_md: |
+        Chevrons trace the outside of a sharp curve so you can see its shape. Slow down before you reach it.
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-signs-and-signals/traffic-signs/warning-signs
+    - slug: sign-lane-ends
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        ![Road sign](https://cdn-contenu.quebec.ca/_processed_/2/c/csm_perte-voies_90e8b0ac6c.png)
+
+        What is coming up?
+      choices:
+      - One of the lanes ends
+      - The road splits in two
+      - Two-way traffic begins
+      - A sharp curve to the right
+      correct: 0
+      back_md: |
+        The number of lanes in your direction drops. If yours is the one ending, change lanes.
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-signs-and-signals/traffic-signs/warning-signs
+    - slug: orange-signs
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 15000
+      front_md: |
+        What do orange signs tell you?
+      choices:
+      - Road work ahead
+      - A school zone ahead
+      - A tourist attraction
+      - A bus-only lane
+      correct: 0
+      back_md: |
+        Orange is for road work zones. Obey the signs and slow to the posted limit.
+      source: https://saaq.gouv.qc.ca/en/road-safety/behaviours/adapting-driving
+    - slug: sign-lights-flashing
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 30000
+      front_md: |
+        ![Road sign](https://cdn-contenu.quebec.ca/cdn-contenu/adm/min/transports/transports/Signalisation/Panneaux-Danger/preparer-arret-feu.png)
+
+        The beacons on this sign start flashing. What does that tell you?
+      choices:
+      - The light ahead is about to turn red
+      - The light ahead is about to turn green
+      - The light ahead is out of service
+      - The light ahead has a photo radar
+      correct: 0
+      back_md: |
+        The beacons come on when the light is going to turn red, so start slowing down. *Préparez-vous à arrêter* means "prepare to stop".
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-signs-and-signals/traffic-signs/warning-signs
+    - slug: sign-hazard-marker
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 30000
+      front_md: |
+        ![Road sign](https://cdn-contenu.quebec.ca/cdn-contenu/adm/min/transports/transports/Signalisation/Panneaux-Danger/balise-danger-1.png)
+
+        Markers like these flag an obstacle. How do you know which side to pass on?
+      choices:
+      - The side the stripes slope down toward
+      - The side the stripes slope up toward
+      - Always the left side of the markers
+      - Whichever side has more room
+      correct: 0
+      back_md: |
+        The slanted lines always point toward the side to use to get around the obstacle. Follow them downward.
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-signs-and-signals/traffic-signs/warning-signs
+  - slug: lights-and-markings
+    title: Traffic lights and pavement markings
+    lesson_md: |
+      ### Lights
+
+      | Light | What to do |
+      |---|---|
+      | Yellow | **Stop**, unless you're already in the intersection or too close to stop safely. |
+      | Flashing yellow | Slow down and let anyone already in the intersection clear it. |
+      | Flashing red | Treat it as an **arrêt sign**. |
+      | Flashing green, or green arrow | You have **priority to turn left**. |
+      | Out of service | Treat it as an **arrêt sign**. |
+
+      Green doesn't mean go if traffic is backed up: don't enter unless there's room to clear the intersection.
+
+      ### Lines
+
+      - **Broken line on your side**: you may cross it to pass.
+      - **Solid line on your side**, single or double: don't cross.
+
+      You may cross a solid line, if it's safe, to pass a cyclist or to move over for a stopped emergency vehicle.
+
+      **Green** pavement at a light is a bike box: stop behind it. **Red** pavement marks a bus-only lane or a runaway lane.
+    cards:
+    - slug: flashing-green
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        The green light facing you is flashing. What does it give you?
+      choices:
+      - Priority to turn left
+      - A warning it will turn yellow
+      - Priority over pedestrians
+      - The same as a steady green
+      correct: 0
+      back_md: |
+        In Quebec, a flashing green works like a green arrow: you have priority to turn left.
+      source: https://saaq.gouv.qc.ca/en/tourists-newcomers/driving-in-quebec/particularities
+    - slug: flashing-red
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        What do you do at a flashing red light?
+      choices:
+      - Stop, yield, then go
+      - Slow down, then go
+      - Wait until it turns green
+      - Turn around
+      correct: 0
+      back_md: |
+        A flashing red is the same as an arrêt sign.
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-rules-tips-for-all-vehicles/traffic-rules-intersections/intersection-driving-manoeuvres
+    - slug: yellow-light
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 25000
+      front_md: |
+        The light turns yellow as you approach. When may you continue?
+      choices:
+      - When you're too close to stop safely
+      - When no police are at the intersection
+      - When the car behind you is close
+      - When you're already at the speed limit
+      correct: 0
+      back_md: |
+        Yellow means stop. The exceptions are being in the intersection already, or so close that stopping would be dangerous.
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-rules-tips-for-all-vehicles/traffic-rules-intersections/intersection-driving-manoeuvres
+    - slug: double-line-mixed
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 25000
+      front_md: |
+        The centre has two lines: solid on your side, broken on the other. May you cross to pass a car?
+      choices:
+      - No, the solid line is on your side
+      - Yes, one of the lines is broken
+      - Yes, as long as you signal
+      - No, double lines are never crossed
+      correct: 0
+      back_md: |
+        Only the line on **your** side counts. Drivers coming the other way have the broken line, so they may pass.
+      source: https://spvm.qc.ca/en/Fiches/Details/Demarcation-Lines
+    - slug: green-but-blocked
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 30000
+      front_md: |
+        Your light is green, but traffic is stopped just past the intersection. What do you do?
+      choices:
+      - Wait until there's room on the other side
+      - Enter and wait in the middle
+      - Enter slowly while honking
+      - Use the crosswalk as waiting space
+      correct: 0
+      back_md: |
+        Even on green, you need enough space to clear the intersection before you enter it.
+      source: https://spvm.qc.ca/Upload/Securite_routiere/Regles_de_circulation/pour_un_partage_securitaire_de_la_route_EN.pdf
+- slug: highway-safety-code
+  section: 1
+  name: Highway Safety Code
+  description: Right of way, speed, distances, parking and penalties.
+  reviewed: '2027-01-01'
+  sections:
+  - slug: right-of-way
+    title: Right of way
+    lesson_md: |
+      - **All-way stop:** first to stop is first to go. Yield to pedestrians too.
+      - **Roundabout:** slow down, yield to vehicles already inside (coming from your left) and to pedestrians. Enter to the right and don't stop inside except in an emergency.
+      - **Right on red:** banned everywhere on the **island of Montréal**, and wherever a sign says so. Elsewhere it's allowed after a **full stop**, yielding to everyone. It's never mandatory.
+      - **Buses:** where the limit is 70 km/h or less, let a bus signalling to re-enter the lane go first.
+      - **Emergency vehicles** with lights or siren: slow down, pull as far right as possible and stop if needed.
+    cards:
+    - slug: all-way-stop-order
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        Three cars reach an all-way stop at different times. Who goes first?
+      choices:
+      - The first one to stop
+      - The one farthest right
+      - The one going straight
+      - The largest vehicle
+      correct: 0
+      back_md: |
+        At an all-way stop, order of arrival decides.
+      source: https://saaq.gouv.qc.ca/en/tourists-newcomers/particularities
+    - slug: right-on-red-montreal
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        You're at a red light in downtown Montréal with no sign about turning. May you turn right?
+      choices:
+      - No, it's banned on the whole island
+      - Yes, after coming to a full stop
+      - Yes, if there are no pedestrians
+      - No, except on weekends
+      correct: 0
+      back_md: |
+        The ban covers the entire island of Montréal. Signs are posted at the entry points, not at every light.
+      source: https://saaq.gouv.qc.ca/en/road-safety/modes-transportation/automobile/turning-right-red-light
+    - slug: roundabout-priority
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 25000
+      front_md: |
+        You're about to enter a roundabout. Who has priority?
+      choices:
+      - Vehicles already in it
+      - Vehicles entering it
+      - Vehicles on your right
+      - Whoever is going faster
+      correct: 0
+      back_md: |
+        Yield to traffic already in the roundabout, which comes from your left, and to pedestrians crossing.
+      source: https://saaq.gouv.qc.ca/en/road-safety/client-groups/seniors/whats-new-on-the-road
+    - slug: bus-merging
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 30000
+      front_md: |
+        In a 50 km/h zone, a city bus at a stop signals to pull back into your lane. What do you do?
+      choices:
+      - Let it in; it has priority here
+      - Pass it; it must wait for a gap
+      - Honk, then pass it quickly
+      - Let it in only at a crosswalk
+      correct: 0
+      back_md: |
+        Where the limit is 70 km/h or less, you must yield to a bus signalling its return to the lane.
+      source: https://saaq.gouv.qc.ca/en/road-safety/behaviours/sharing-road/among-users
+  - slug: numbers-to-know
+    title: Speeds, distances and parking
+    lesson_md: |
+      These are the numbers worth memorizing.
+
+      | Speed limit | |
+      |---|---|
+      | City | 50 km/h (school zones are usually 30) |
+      | Gravel road | 70 km/h |
+      | Secondary road | usually 90 km/h |
+      | Highway | 100 km/h max, **60 km/h min** |
+
+      | Distance | |
+      |---|---|
+      | Stop behind or facing a **school bus** with red lights flashing | 5 m |
+      | Passing a **cyclist or pedestrian**, 50 km/h or less | 1 m |
+      | Passing a **cyclist or pedestrian**, over 50 km/h | 1.5 m |
+      | Parking from a **fire hydrant** | 3 m |
+      | Parking from an **intersection or crosswalk** | 5 m |
+
+      You stop for a school bus in **both directions**, unless a median or raised barrier separates you. Go only once the lights are off, the stop arm is in and the way is clear.
+    cards:
+    - slug: highway-min-max
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        With no signs posted, what are the highway's maximum and minimum speeds?
+      choices: [100 and 60 km/h, 110 and 60 km/h, 100 and 50 km/h, 90 and 70 km/h]
+      correct: 0
+      back_md: |
+        The default is 100 km/h maximum and 60 km/h minimum. Going too slowly on a highway is dangerous too.
+      source: https://www.quebec.ca/en/transports/circulation-securite-routiere/traffic-rules-tips-for-all-vehicles/speed-limit
+    - slug: school-bus-distance
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        How far from a school bus with flashing red lights must you stop?
+      choices: [At least 5 m, At least 3 m, At least 10 m, At least 1.5 m]
+      correct: 0
+      back_md: |
+        At least 5 metres, whether you're behind the bus or facing it.
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-rules-tips-for-all-vehicles/school-zone-bus/when-school-buses-are-present
+    - slug: hydrant-distance
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        What's the minimum distance between your parked car and a fire hydrant?
+      choices: [3 m, 5 m, 1.5 m, 10 m]
+      correct: 0
+      back_md: |
+        3 metres from a hydrant. Don't mix it up with the 5 metres for intersections and crosswalks.
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-rules-tips-for-all-vehicles/stopping-vehicle-public-road
+    - slug: cyclist-gap
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 25000
+      front_md: |
+        You pass a cyclist on an 80 km/h road. How much space must you leave?
+      choices: [1.5 m, 1 m, 3 m, 0.5 m]
+      correct: 0
+      back_md: |
+        1.5 metres above 50 km/h, and 1 metre at 50 km/h or less. Slow down either way.
+      source: https://saaq.gouv.qc.ca/en/road-safety/behaviours/sharing-road/among-users
+    - slug: school-bus-oncoming
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 30000
+      front_md: |
+        On a two-lane road with no median, a school bus **coming toward you** turns on its red lights. What do you do?
+      choices:
+      - Stop at least 5 m away and wait
+      - Slow to 30 km/h and continue
+      - Continue, since it's in the other lane
+      - Stop, then go once children are aboard
+      correct: 0
+      back_md: |
+        Both directions stop unless a median or raised barrier separates them. Wait for the lights to go off and the stop arm to fold in, not just for the children to board.
+      source: https://spvm.qc.ca/en/Fiches/Details/Traffic-Rules-for-Drivers
+  - slug: penalties
+    title: Phones, alcohol and demerit points
+    lesson_md: |
+      **Phone.** You can't hold one while driving, and waiting at a red light counts as driving. The penalty is a $300 to $600 fine and 5 points, plus a licence suspension for a repeat offence. Calling 911 is allowed.
+
+      **Zero alcohol** applies if you're **under 22**, or hold a **learner's or probationary licence at any age**. Breaking it means an immediate 90-day suspension, 4 points and a $300 to $600 fine.
+
+      | Offence | Points |
+      |---|---|
+      | Not stopping for a school bus | **9** |
+      | Holding a phone | **5** |
+      | Not moving over for a stopped emergency vehicle | **4** |
+      | Running a stop sign or red light | **3** |
+      | Tailgating, or speeding up while being passed | **2** |
+
+      With a full licence, you lose it at **8** points under age 23, **12** at 23 or 24, and **15** at 25 or over. Learner's and probationary licences have a lower limit.
+    cards:
+    - slug: phone-points
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        How many demerit points do you get for holding a phone while driving?
+      choices: ['5', '3', '2', '9']
+      correct: 0
+      back_md: |
+        5 points and a $300 to $600 fine.
+      source: https://saaq.gouv.qc.ca/blob/saaq/documents/publications/driving-requires-your-attention-avoid-distractions.pdf
+    - slug: highest-points
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        Which of these costs the most demerit points?
+      choices:
+      - Not stopping for a school bus
+      - Holding a phone while driving
+      - Tailgating the car ahead of you
+      - Running a red light in the city
+      correct: 0
+      back_md: |
+        9 points for a school bus, against 5 for a phone, 3 for a red light and 2 for tailgating.
+      source: https://saaq.gouv.qc.ca/en/drivers-licences/demerit-points/offences-and-demerit-points/
+    - slug: phone-red-light
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 25000
+      front_md: |
+        You're stopped at a red light. May you pick up your phone to read a text?
+      choices:
+      - No, you're still driving
+      - Yes, the car isn't moving
+      - Yes, if you don't reply
+      - No, unless you're alone
+      correct: 0
+      back_md: |
+        Being stopped at a light or in traffic counts as driving. Park legally first.
+      source: https://saaq.gouv.qc.ca/en/road-safety/behaviours/distractions/what-law-says
+    - slug: zero-alcohol-who
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 30000
+      front_md: |
+        Which of these drivers is under the **zero-alcohol** rule?
+      choices:
+      - A 40-year-old on a probationary licence
+      - A 30-year-old on a full licence
+      - A 25-year-old with 12 demerit points
+      - A 65-year-old who renewed last week
+      correct: 0
+      back_md: |
+        Learner's and probationary licence holders are covered at any age, and so is anyone under 22.
+      source: https://saaq.gouv.qc.ca/en/road-safety/behaviours/drinking-driving/what-law-says/
+- slug: safe-driving
+  section: 2
+  name: Safe driving
+  description: Sharing the road, winter and protecting passengers.
+  reviewed: '2027-01-01'
+  sections:
+  - slug: sharing-the-road
+    title: Sharing the road
+    lesson_md: |
+      **Move over.** When an emergency vehicle, tow truck or surveillance vehicle is stopped with its lights or yellow arrow on, slow down and change lanes if it's safe. If you can't, stay in your lane as far from it as possible. Stop if you have to.
+
+      **Following distance.** Keep at least **2 seconds** behind the car ahead, and more in bad weather. To count it, start when the car ahead passes a sign and stop when you reach the same sign.
+
+      **Passing.** Check that no one behind is already passing, make sure the left lane is clear far enough ahead, signal early, then go.
+
+      **Being passed.** Never speed up. Easing off is courteous.
+
+      **Opening your door.** Check for cyclists first.
+    cards:
+    - slug: being-passed
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        Another car is passing you. What must you **not** do?
+      choices: [Speed up, Slow down, Keep right, Hold your speed]
+      correct: 0
+      back_md: |
+        Accelerating while being passed is an offence worth 2 points. It keeps the other car in the oncoming lane longer.
+      source: https://saaq.gouv.qc.ca/en/road-safety/modes-transportation/automobile/sharing-road
+    - slug: two-seconds
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        What's the minimum following distance in good conditions?
+      choices: [2 seconds, 1 second, Half a second, One car length]
+      correct: 0
+      back_md: |
+        At least 2 seconds, and more in bad weather. Counting in seconds works at any speed; car lengths don't.
+      source: https://spvm.qc.ca/en/Fiches/Details/Winter-Driving
+    - slug: move-over-highway
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 25000
+      front_md: |
+        On a four-lane highway, a tow truck is stopped on the right shoulder with its lights flashing. What do you do?
+      choices:
+      - Slow down and move left when it's safe
+      - Keep your speed but move left at once
+      - Slow down and stay in the right lane
+      - Keep your speed, since it isn't the police
+      correct: 0
+      back_md: |
+        The Move-Over Law covers tow trucks as well as emergency vehicles. Slow down first, then change lanes safely.
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-rules-tips-for-all-vehicles/rules-safety-tips-driving-traffic-lanes/move-over-law
+    - slug: move-over-blocked
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 30000
+      front_md: |
+        Same scene, but the left lane is full of traffic. What now?
+      choices:
+      - Slow down and keep left within your lane
+      - Force your way in, since it's the law
+      - Keep your speed and hold the lane centre
+      - Move onto the shoulder behind the tow truck
+      correct: 0
+      back_md: |
+        If changing lanes isn't safe, stay in your lane but get as far from the stopped vehicle as you can.
+      source: https://www.quebec.ca/en/transports/traffic-road-safety/traffic-rules-tips-for-all-vehicles/rules-safety-tips-driving-traffic-lanes/move-over-law
+  - slug: winter-and-passengers
+    title: Winter and passengers
+    lesson_md: |
+      **Winter tires** are mandatory from **December 1 to March 15**, on all four wheels.
+
+      **Clear the whole car** of snow and ice. Driving a "mobile igloo" is illegal as well as dangerous.
+
+      **Slow down and leave more space.** Cold tires grip less, so stopping takes longer. Stay well back from snow plows so the driver can see you.
+
+      **Seat belts** are mandatory for everyone, front and back.
+
+      **Children** need a car seat or booster suited to their size until they're **145 cm tall or 9 years old**.
+    cards:
+    - slug: winter-tire-dates
+      kind: static
+      answer_type: choice
+      difficulty: 1
+      target_ms: 20000
+      front_md: |
+        When are winter tires mandatory in Quebec?
+      choices:
+      - December 1 to March 15
+      - December 15 to March 1
+      - November 1 to April 15
+      - When there's snow on the road
+      correct: 0
+      back_md: |
+        The dates apply whatever the weather, and both days are included.
+      source: https://saaq.gouv.qc.ca/en/road-safety/modes-transportation/automobile/maintenance-safety/winter-preparation
+    - slug: child-seat-limit
+      kind: static
+      answer_type: choice
+      difficulty: 2
+      target_ms: 25000
+      front_md: |
+        Until when must a child ride in a car seat or booster?
+      choices:
+      - 145 cm tall or 9 years old
+      - 135 cm tall or 7 years old
+      - 150 cm tall or 12 years old
+      - 120 cm tall or 6 years old
+      correct: 0
+      back_md: |
+        Either one is enough under the law: 145 cm or 9 years old.
+      source: https://saaq.gouv.qc.ca/en/road-safety/behaviours/seat-belts/what-law-says
+    - slug: snow-covered-car
+      kind: static
+      answer_type: choice
+      difficulty: 3
+      target_ms: 30000
+      front_md: |
+        You're late and your car is buried in snow. What must you clear before driving?
+      choices:
+      - The entire vehicle
+      - The windshield
+      - All of the windows
+      - The windows and lights
+      correct: 0
+      back_md: |
+        You must clear the whole vehicle. Snow left on the roof or hood can blow onto your windshield or the car behind.
+      source: https://saaq.gouv.qc.ca/en/tourists-newcomers/driving-in-quebec/particularities

@@ -72,9 +72,6 @@ class CardDef(BaseModel):
 
 LessonStyleName = Literal["drill", "lesson_quiz"]
 
-# A chapter quiz should be short enough to finish in one sitting and long enough to ramp.
-SECTION_CARDS = (5, 7)
-
 
 def _easiest_first(cards: list[CardDef]) -> list[CardDef]:
     """Stable, so authored order holds within a level; unlevelled cards sort with level 1."""
@@ -91,9 +88,8 @@ class SectionDef(BaseModel):
 
     @model_validator(mode="after")
     def check_size(self) -> Self:
-        lo, hi = SECTION_CARDS
-        if not lo <= len(self.cards) <= hi:
-            raise ValueError(f"section {self.slug}: needs {lo}-{hi} cards, has {len(self.cards)}")
+        if not self.cards:
+            raise ValueError(f"section {self.slug}: needs at least one card")
         return self
 
 
