@@ -1,10 +1,26 @@
+import { isValidElement } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
 import { cn } from '@/lib/utils'
 
+import { Mermaid } from './Mermaid'
+
 // Content images (road signs) are drawn for light backgrounds, so give them one.
 const components: Components = {
+  pre: ({ children }) => {
+    if (isValidElement<{ className?: string; children?: unknown }>(children)) {
+      const { className, children: code } = children.props
+      if (className?.includes('language-mermaid')) return <Mermaid chart={String(code).trim()} />
+    }
+    return <pre>{children}</pre>
+  },
+  // Wide tables scroll by themselves instead of pushing the page sideways.
+  table: ({ children }) => (
+    <div className="overflow-x-auto">
+      <table>{children}</table>
+    </div>
+  ),
   img: ({ src, alt }) => (
     <img
       src={src}
