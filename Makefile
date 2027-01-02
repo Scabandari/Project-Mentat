@@ -8,7 +8,7 @@ API          := $(COMPOSE) exec api
 DB_USER      ?= mentat
 DB_NAME      ?= mentat
 
-.PHONY: help setup up down restart build ps logs prod-up prod-down prod-logs prod-up-remote \
+.PHONY: help setup up down restart build ps logs prod-up prod-down prod-logs prod-up-remote deploy \
         cloud-init cloud-plan cloud-deploy cloud-url cloud-password \
         migrate migration downgrade seed psql db-reset backup restore \
         test test-api test-web lint fmt typecheck check gen-api \
@@ -58,6 +58,10 @@ prod-up-remote: ## Prod stack + remote-access gate on the shared router network 
 	@grep -qE '^MENTAT_GATE_SECRET=.{32,}' .env || (echo "Set MENTAT_GATE_SECRET in .env (openssl rand -hex 32)"; exit 1)
 	@docker network inspect mentat_edge >/dev/null 2>&1 || docker network create mentat_edge
 	$(COMPOSE_REMOTE) up -d --build --wait
+
+# ---------- Deploy everything ----------
+deploy: ## Pull main, update the home server, then Cloud Run if it changed (FORCE=1: always)
+	@infra/deploy.sh
 
 # ---------- Cloud Run frontend (SPEC §11) ----------
 # Terraform (infra/terraform) is the only deploy path. Images are tagged with the git SHA;
