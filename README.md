@@ -72,6 +72,10 @@ learn.reportnote.app ─▶ Cloud Run mentat-web (nginx: basic auth + SPA)
    /api ─▶ https://<ngrok domain>/mentat/api ─▶ reports_nginx ─▶ mentat_nginx:8081 (gate) ─▶ api
 ```
 
+**To deploy an update**, run `make deploy` on the home server. It pulls `main`, updates the home server,
+then deploys Cloud Run if anything it uses has changed (Terraform shows the plan; type yes). After
+changing a secret in `.env`, run `make deploy FORCE=1`. The commands below are the separate steps.
+
 **Home server:** `make prod-up-remote` replaces `make prod-up`. It's the same stack plus the gate,
 on the `mentat_edge` network shared with `reports_nginx`. LAN access on :8473 is unchanged. Don't
 switch back to plain `make prod-up` or the gate goes away (remote `/api` then returns 502).
